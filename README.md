@@ -24,7 +24,7 @@ Each template folder holds:
 Steps:
 
 1. **Check it isn't installed already.** `call_executor` with executor `artifacts_read`, operation `manage_alpha_tabs.list`, `view: "summary"`. If the person already has this app, ask before adding a second copy.
-2. **Save the source.** `records_write.create_record` with `type: "Document"`, `kind: "artifact"`, `name: "<Template name> (app source)"`, `body` = the full contents of `app.html`, `facets: { "runtime": "native.html.v1", "app_package": "true" }`, a sensible `home_id`, and a `reason`.
+2. **Save the source.** `records_write.create_record` with `type: "Document"`, `kind: "artifact"`, `name: "<Template name> (app source)"`, `body` = the full contents of `app.html`, `facets: { "runtime": "native.html.v1", "app_package": "true" }`, a sensible `home_id`, and a `reason`. The whole file goes in this one call, however large. Don't use `external_import.attach_from_url`: it saves the file as an attachment, and Native can't install an attachment.
 3. **Publish it.** Read the record back with `records_read.get_record` for its `body_digest`, then `records_write.update_record` with `body_set` = the same HTML and `if_body_digest` = that digest. Read it again for the new digest.
 4. **Prepare the install.** `call_executor` with executor `artifacts_read`, operation `manage_alpha_tabs.prepare_install`, and `artifact_id`, `package` and `version` from `template.json`, `declaration` from `template.json`, `expected_body_digest`, and a `reason`. If it returns `ready: false`, fix what `findings` names.
 5. **Install.** Follow the returned `next_call` exactly as given.
@@ -32,4 +32,4 @@ Steps:
 
 ## Add a template
 
-Make a folder under `templates/` with `app.html`, `template.json` and a `README.md` that says in plain words what the app does and what it changes in a workspace. Add a row to the table above.
+Make a folder under `templates/` with `app.html`, `template.json` (the package name must be reverse-DNS, such as `ai.withnative.templates.<name>`) and a `README.md` that says in plain words what the app does and what it changes in a workspace. Add a row to the table above.
