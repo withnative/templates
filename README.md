@@ -1,0 +1,35 @@
+# Native templates
+
+Ready-made apps you can add to your [Native](https://app.withnative.ai/) workspace. Each template is one HTML file plus a short description. Give this page to your AI agent and say which one you want.
+
+| Template | What it is |
+|---|---|
+| [Task board](templates/task-board/) | A kanban board where you can hand cards to an AI agent and watch its progress. |
+
+## For people
+
+1. Make sure your agent (Claude, Codex or another) is connected to Native.
+2. Send it this link and say, for example: "Add the Task board from this repo to my Native workspace."
+3. When it's done, open **Apps** in Native, choose the new app, click **Preview**, then **Adopt**. Native asks you to approve the app's access; nothing runs until you do.
+
+## For agents: install a template
+
+Install with Native's MCP tools only. You don't need a shell, a build step or any packages. Read Native's own guide first: `guidance_read` with `operation: "read_guide"` and `arguments: { "topic": "app-builder-1.0.0" }`. Where it differs from these steps, follow the guide.
+
+Each template folder holds:
+
+- `app.html`: the complete app. Copy it byte for byte; don't edit or reformat it.
+- `template.json`: the package name, version, runtime and install declaration.
+
+Steps:
+
+1. **Check it isn't installed already.** `call_executor` with executor `artifacts_read`, operation `manage_alpha_tabs.list`, `view: "summary"`. If the person already has this app, ask before adding a second copy.
+2. **Save the source.** `records_write.create_record` with `type: "Document"`, `kind: "artifact"`, `name: "<Template name> (app source)"`, `body` = the full contents of `app.html`, `facets: { "runtime": "native.html.v1", "app_package": "true" }`, a sensible `home_id`, and a `reason`.
+3. **Publish it.** Read the record back with `records_read.get_record` for its `body_digest`, then `records_write.update_record` with `body_set` = the same HTML and `if_body_digest` = that digest. Read it again for the new digest.
+4. **Prepare the install.** `call_executor` with executor `artifacts_read`, operation `manage_alpha_tabs.prepare_install`, and `artifact_id`, `package` and `version` from `template.json`, `declaration` from `template.json`, `expected_body_digest`, and a `reason`. If it returns `ready: false`, fix what `findings` names.
+5. **Install.** Follow the returned `next_call` exactly as given.
+6. **Hand over.** Tell the person the app's name and ask them to open it in **Apps**, then **Preview**, then **Adopt**. You can't do this step for them.
+
+## Add a template
+
+Make a folder under `templates/` with `app.html`, `template.json` and a `README.md` that says in plain words what the app does and what it changes in a workspace. Add a row to the table above.

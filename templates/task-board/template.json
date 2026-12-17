@@ -1,0 +1,10 @@
+{
+  "schema": "native.template.v1",
+  "name": "Task board",
+  "description": "A kanban board for your tasks. Hand a card to an AI agent and the board shows what it is doing and when it needs you.",
+  "source": "app.html",
+  "runtime": "native.html.v1",
+  "package": "task-board",
+  "version": "1.0.0",
+  "declaration": { "contract": "native.app.v2", "needs": [], "effects": [] }
+}

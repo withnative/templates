@@ -1,0 +1,2184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Task board</title>
+<script type="application/json" id="native-app-kit">{"schema":"native.app-kit.v1","major":1}</script>
+<style>
+/* ---------- three looks, one set of names. Calm (Notion-like) is the default ----------
+   Shared meaning in every look: lilac = an agent is working; lime = it needs you (and nothing else is lime). */
+:root,html[data-look="notion"]{
+  --bg:#ffffff;--side:#f7f6f3;--col:rgba(55,53,47,.028);--card:#ffffff;--ink:#37352f;--ink2:#787774;--ink3:#9b9893;--line:rgba(55,53,47,.09);--line2:rgba(55,53,47,.16);
+  --hover:rgba(55,53,47,.06);--sel:rgba(55,53,47,.08);--accent:#37352f;--shadow:0 1px 2px rgba(15,15,15,.05),0 0 0 1px rgba(15,15,15,.07);--shadowUp:0 10px 24px -8px rgba(15,15,15,.18),0 0 0 1px rgba(15,15,15,.08);
+  --radius:6px;--cardRadius:8px;--font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;--titleFont:var(--font);--fs:14px;--titleW:600;
+  --panel:#ffffff;--pill:#2f2e2b;--pillInk:#ffffff;--logo:#2f2e2b;--logoInk:#fff;
+  --lilac:#b8a6f5;--agent:#5b47b8;--agentBg:#f1edfd;--lime:#c8f24b;--you:#2f3a00;--youBg:#f7f6f3;--youCol:rgba(200,242,75,.10);--done:#448361;--doneBg:#edf3ec;--todo:#787774;--todoBg:#efeeeb;--late:#d44c47;
+  --page:#ffffff;--pageLine:#ebe9e4;--well:#f7f6f3;
+  --tagL:92%;--tagS:52%;--tagInkL:30%;--colPad:8px;--gap:8px;
+}
+html[data-look="linear"]{
+  --bg:#0f1012;--side:#0b0c0d;--col:#141517;--card:#1d1e22;--ink:#e8e9eb;--ink2:#a8aab0;--ink3:#7e8086;--line:#222428;--line2:#2e3035;
+  --hover:rgba(255,255,255,.05);--sel:rgba(255,255,255,.07);--accent:#d2c8fb;--shadow:0 0 0 1px #2e3036,0 1px 2px rgba(0,0,0,.4);--shadowUp:0 12px 28px -10px rgba(0,0,0,.7),0 0 0 1px #34363c;
+  --radius:6px;--cardRadius:7px;--font:"Inter",ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--titleFont:var(--font);--fs:13px;--titleW:500;
+  --panel:#141517;--pill:#ededef;--pillInk:#0e0f11;--logo:#ededef;--logoInk:#0e0f11;
+  --agent:#d2c8fb;--agentBg:rgba(184,166,245,.13);--you:#dff79a;--youBg:rgba(255,255,255,.04);--youCol:#141517;--done:#6fc59a;--doneBg:rgba(76,183,130,.13);--todo:#9c9da3;--todoBg:rgba(255,255,255,.06);--late:#eb6a5e;
+  --page:#26272b;--pageLine:#34363b;--well:#17181b;
+  --tagL:21%;--tagS:34%;--tagInkL:82%;--colPad:6px;--gap:6px;color-scheme:dark;
+}
+html[data-look="playful"]{
+  --bg:#fff3dc;--side:#ffeccb;--col:#fff8ea;--card:#fffdf8;--ink:#1f1a17;--ink2:#5f5248;--ink3:#8d7f72;--line:#1f1a17;--line2:#1f1a17;
+  --hover:rgba(31,26,23,.06);--sel:#fffdf8;--accent:#ff5c8a;--shadow:3px 3px 0 #1f1a17,0 0 0 2px #1f1a17;--shadowUp:6px 6px 0 #1f1a17,0 0 0 2px #1f1a17;
+  --radius:14px;--cardRadius:14px;--font:ui-rounded,"SF Pro Rounded","Nunito","Varela Round",-apple-system,"Segoe UI",sans-serif;--titleFont:var(--font);--fs:14px;--titleW:700;
+  --panel:#fffdf8;--pill:#1f1a17;--pillInk:#fffdf8;--logo:#ff5c8a;--logoInk:#1f1a17;
+  --agent:#1f1a17;--agentBg:#e6deff;--you:#1f1a17;--youBg:#fff8ea;--youCol:#f3fbd2;--done:#0f7b4a;--doneBg:#c9f2d9;--todo:#5f5248;--todoBg:#fff;--late:#d61f45;
+  --page:#ffffff;--pageLine:#f0e3cc;--well:#fff8ea;
+  --tagL:84%;--tagS:90%;--tagInkL:24%;--colPad:10px;--gap:10px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:var(--fs)/1.4 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+svg{flex:none}
+.app{display:flex;height:100vh}
+/* ---------- sidebar: themes and agents ---------- */
+.side{flex:none;width:236px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px 12px;min-height:0;overflow:hidden}
+.brand{display:flex;align-items:center;gap:9px;padding:2px 8px 14px;margin:0;font:var(--titleW) 15px/1.2 var(--titleFont);letter-spacing:-.005em}
+.ico{width:24px;height:24px;border-radius:6px;background:var(--logo);display:inline-grid;place-items:center;color:var(--logoInk)}
+.nav{display:flex;flex-direction:column;gap:1px}
+.nav button{display:flex;align-items:center;gap:9px;width:100%;height:30px;padding:0 8px;border-radius:var(--radius);text-align:left;color:var(--ink2);font-size:13.5px}
+.nav button:hover{background:var(--hover)}
+.nav button[aria-current="true"]{background:var(--sel);color:var(--ink);font-weight:600}
+[data-look="playful"] .nav button[aria-current="true"]{box-shadow:0 0 0 2px var(--line)}
+[data-look="playful"] .ag .mk,[data-look="playful"] .ag .gr{box-shadow:0 0 0 2px var(--line),2px 2px 0 2px var(--line)}
+[data-look="playful"] .nav .sw{box-shadow:0 0 0 1.5px var(--line)}
+.nav .n{margin-left:auto;color:var(--ink3);font-size:12px;font-variant-numeric:tabular-nums}
+.nav .sw{width:10px;height:10px;border-radius:3px;background:hsl(var(--h) 60% 62%)}
+.nav .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh{display:flex;align-items:center;padding:18px 8px 6px;font-size:12px;font-weight:600;color:var(--ink3)}
+.sh .n{margin-left:auto;font-weight:500}
+.agents{display:flex;flex-direction:column;gap:2px}
+.ag{display:flex;align-items:flex-start;gap:11px;padding:7px 8px;border-radius:var(--radius)}
+.ag .gr{width:34px;height:34px}
+.ag .ai{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
+.ag .ai b{font-weight:650;font-size:14.5px}
+.ag .ai span{font-size:12px;color:var(--ink2);display:flex;align-items:flex-start;gap:6px}
+.ag .ai span em{font-style:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ag .ai .on{color:var(--ink2)}
+.ag .ai .on em{min-width:0;font-style:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ag .ai .on::before,.ag .ai .back::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;margin-top:4px}
+.ag .ai .on::before{background:#a78bfa;animation:live 1.6s ease-in-out infinite}
+.ag .ai .back{color:var(--ink)}
+.ag .ai .back::before{background:var(--lime);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.ag .gr{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px dashed var(--ink3);color:var(--ink2);font-size:12px;font-weight:600}
+.ag-hint{padding:6px 8px;font-size:12px;color:var(--ink3);line-height:1.35}
+.sfoot{margin-top:auto;padding:10px 8px 0;font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:8px}
+.sfoot::before{content:"";width:7px;height:7px;border-radius:50%;background:#3fb56b;box-shadow:0 0 0 3px rgba(63,181,107,.18);transition:background .3s,box-shadow .3s}
+.sfoot.busy::before{background:var(--ink3);box-shadow:0 0 0 3px rgba(0,0,0,.06)}
+/* an agent's mark: Claude Code and Codex in their own colours, any other agent by initials */
+.mk{flex:none;width:var(--s,22px);height:var(--s,22px);border-radius:calc(var(--s,22px) * .28);display:grid;place-items:center;color:#fff;background:var(--mc,#8b74e6);font:700 calc(var(--s,22px) * .4)/1 var(--font)}
+.mk svg{width:62%;height:62%}
+.mk.claude{--mc:#d97757}.mk.codex{--mc:#10a37f}.mk.you{--mc:#9b9893;border-radius:50%}
+.mk.wait{--mc:transparent;box-shadow:inset 0 0 0 1.5px var(--ink3);border-radius:50%;animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes live{0%,100%{box-shadow:0 0 0 2px rgba(167,139,250,.35)}50%{box-shadow:0 0 0 5px rgba(167,139,250,.1)}}
+/* ---------- top bar ---------- */
+.main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:12px;padding:14px 22px 10px;flex:none;min-height:60px}
+.top h1{margin:0;font:var(--titleW) 20px/1.2 var(--titleFont);letter-spacing:-.01em;white-space:nowrap}
+.top .cnt{color:var(--ink3);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.top .sp{flex:1}
+.status{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:8px;min-height:24px;min-width:0}
+.status.err{color:var(--late)}
+.status button{text-decoration:underline}
+.looks{display:inline-flex;padding:2px;border-radius:8px;background:var(--hover);gap:2px;flex:none}
+.looks button{font-size:12px;padding:4px 10px;border-radius:6px;color:var(--ink2)}
+.looks button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+[data-look="playful"] .looks{background:#fff;border:2px solid var(--line);border-radius:99px}
+[data-look="playful"] .looks button{border-radius:99px;font-weight:700}
+[data-look="playful"] .looks button[aria-pressed="true"]{background:var(--accent);box-shadow:none}
+/* the ink pill: the one button style that does things */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:99px;background:var(--pill);color:var(--pillInk);font-weight:600;font-size:13px;white-space:nowrap;transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px -6px rgba(0,0,0,.35)}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn.ghost:hover{background:var(--hover);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+.btn.ghost:disabled{box-shadow:inset 0 0 0 1px var(--line2)}
+[data-look="playful"] .btn{border:2px solid var(--line);box-shadow:3px 3px 0 var(--line);font-weight:800}
+[data-look="playful"] .btn:hover{box-shadow:4px 4px 0 var(--line)}
+[data-look="playful"] .btn.ghost{background:#fff;box-shadow:2px 2px 0 var(--line)}
+/* ---------- board ---------- */
+.board{flex:1;display:flex;gap:var(--gap);padding:2px 22px 18px;overflow-x:auto;overflow-y:hidden;align-items:stretch;min-height:0}
+.col{flex:1 1 0;min-width:220px;display:flex;flex-direction:column;background:var(--col);border-radius:10px;min-height:0}
+.col[data-col="agent"]{flex-grow:1.06;min-width:210px}.col[data-col="you"]{flex-grow:1.6;min-width:270px}
+.col[data-col="todo"]{flex-grow:.92;min-width:176px}
+.col[data-col="done"]{flex-grow:.86;min-width:190px}
+[data-look="linear"] .props #pTheme:not(:placeholder-shown){background:radial-gradient(circle at 10px 50%,hsl(var(--h) 70% 66%) 3.5px,transparent 4px)}
+[data-look="linear"] .looks button[aria-pressed="true"]{background:#2c2d31}
+[data-look="linear"] .c-done{color:#9a9ca3}
+[data-look="linear"] .card.sel{box-shadow:0 0 0 1.5px rgba(255,255,255,.7),var(--shadowUp)}
+[data-look="linear"] .col{background:transparent}
+[data-look="playful"] .col{border-radius:18px;background:rgba(31,26,23,.03)}
+.col.drop{outline:2px dashed var(--lilac);outline-offset:-2px}
+.colh{display:flex;align-items:center;gap:8px;padding:10px calc(var(--colPad) + 2px) 8px;font-size:13px;color:var(--ink2);flex:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:1px 9px 1px 7px;border-radius:99px;font-weight:600;font-size:12.5px;line-height:21px}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.todo{color:var(--todo);background:var(--todoBg)}.pill.agent{color:var(--agent);background:var(--agentBg)}.pill.agent i{background:var(--lilac)}
+.pill.you{color:#1f2600;background:var(--lime)}.pill.you i{background:#1f2600}.pill.done{color:var(--done);background:var(--doneBg)}
+[data-look="linear"] .pill{background:none;padding-left:0;font-weight:500;color:var(--ink)}
+[data-look="linear"] .pill i{width:12px;height:12px;background:none;border:2px solid currentColor}
+[data-look="linear"] .pill.todo i{border-color:var(--todo)}[data-look="linear"] .pill.agent i{border-color:var(--lilac);background:linear-gradient(90deg,var(--lilac) 50%,transparent 50%)}
+[data-look="linear"] .pill.you{background:var(--lime);color:#1f2600;padding-left:7px;font-weight:600}[data-look="linear"] .pill.you i{width:7px;height:7px;border:0;background:#1f2600}[data-look="linear"] .pill.done i{border-color:var(--done);background:var(--done)}
+[data-look="playful"] .pill{font-weight:800;color:var(--ink)}
+.colh .n{color:var(--ink3)}
+.col[data-col="you"] .colh .n{color:var(--ink2);font-weight:600}
+.colh .add{margin-left:auto;width:24px;height:24px;border-radius:5px;color:var(--ink3);font-size:18px;line-height:1}
+.colh .add:hover{background:var(--hover);color:var(--ink)}
+.list{flex:1;overflow-y:auto;padding:2px var(--colPad) 12px;display:flex;flex-direction:column;gap:var(--gap);min-height:40px}
+.more{font-size:12px;color:var(--ink2);padding:6px;text-align:left}
+/* ---------- card ---------- */
+.card{position:relative;flex:none;background:var(--card);border-radius:var(--cardRadius);box-shadow:var(--shadow);padding:11px 12px;cursor:pointer;transition:box-shadow .15s,transform .15s;text-align:left;width:100%;display:block;content-visibility:auto;contain-intrinsic-size:auto 90px}
+.card:hover{box-shadow:var(--shadowUp)}
+[data-look="playful"] .card:hover{transform:translate(-1px,-1px)}
+.card.sel{box-shadow:0 0 0 1.5px var(--ink),var(--shadowUp)}
+[data-look="playful"] .card.sel{box-shadow:0 0 0 2.5px var(--line),5px 5px 0 var(--line)}
+.card.dragging{opacity:.4}
+.c-title{font-weight:var(--titleW);font-size:calc(var(--fs) + .5px);line-height:1.3;word-break:break-word}
+.c-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--ink2)}
+.tag{display:inline-block;line-height:19px;font-size:12px;color:var(--ink2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;vertical-align:0;background:hsl(var(--h) 58% 56%)}
+[data-look="linear"] .tag::before{background:hsl(var(--h) 70% 66%)}
+[data-look="playful"] .tag{font-weight:500;color:var(--ink)}
+[data-look="playful"] .tag::before{width:8px;height:8px;margin-left:2px;box-shadow:0 0 0 1.5px var(--line)} /* room for the ring: .tag clips its overflow */
+.due{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.due.late{color:var(--late);font-weight:600}
+.due.today{color:var(--ink)}
+/* an agent at work: who, what it is doing now, how far along */
+.c-agent{margin-top:10px;color:var(--agent);font-size:12.5px;line-height:1.3}
+.c-agent .wl{display:flex;align-items:center;gap:8px;min-width:0}
+.c-agent .wl b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-agent .wl .mk{--s:20px}
+.c-agent:not(.wait) .stp,.c-agent .segs,.c-agent .bar{margin-left:28px}
+.c-agent .of{margin-left:auto;font-size:11.5px;font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-agent .stp em{font-style:normal;font-weight:500;color:var(--ink3)}
+.c-agent .stp{display:block;color:var(--ink);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bar{position:relative;height:6px;border-radius:4px;background:rgba(184,166,245,.3);margin-top:8px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--lilac);transition:width .9s cubic-bezier(.3,.7,.2,1)}
+.bar.ind i{width:35%;animation:ind 1.6s ease-in-out infinite}
+@keyframes ind{0%{left:-35%}100%{left:100%}}
+.segs{display:flex;gap:3px;margin-top:9px}
+.segs i{flex:1;height:5px;border-radius:3px;background:rgba(184,166,245,.3)}
+.segs i.d{background:var(--lilac)}
+.segs i.n{background:linear-gradient(90deg,var(--lilac) 0 50%,rgba(184,166,245,.3) 50%);background-size:200% 100%;background-position:60% 0;animation:segp 1.6s ease-in-out infinite alternate}
+@keyframes segp{from{background-position:62% 0}to{background-position:40% 0}}
+@media (prefers-reduced-motion:reduce){.segs i.n{animation:none;opacity:.6}}
+[data-look="playful"] .segs i{height:7px;background:#fff;box-shadow:inset 0 0 0 1px rgba(31,26,23,.25)}
+[data-look="playful"] .segs i.n{background:linear-gradient(90deg,#9c86f0 0 50%,#fff 50%);background-size:200% 100%;box-shadow:inset 0 0 0 1px rgba(31,26,23,.25)}
+[data-look="playful"] .segs i.d{background:repeating-linear-gradient(-45deg,#b8a6f5 0 6px,#9c86f0 6px 12px);box-shadow:none}
+.c-agent.wait{color:var(--ink3);display:flex;align-items:center;gap:8px}
+.c-agent.wait .mk{--s:16px}
+
+[data-look="playful"] .bar{background:#fff;box-shadow:inset 0 0 0 1px rgba(31,26,23,.25);height:8px}
+[data-look="playful"] .bar i{background:repeating-linear-gradient(-45deg,#b8a6f5 0 6px,#9c86f0 6px 12px)}
+/* what came back: the agent's note, then the work itself */
+.c-note{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;line-height:1.38;color:var(--ink2)}
+.c-note .mk{--s:20px;margin-top:0}
+.c-note>span>b{display:block;font-size:12.5px;font-weight:600;color:var(--ink)}
+.c-note .new{display:inline-block;white-space:nowrap;margin-left:6px;padding:0 5px;border-radius:99px;background:var(--lime);color:#1f2600;font-size:9.5px;font-weight:600;line-height:15px;letter-spacing:.02em;vertical-align:1px}
+
+.card.st-done .c-title{color:var(--ink);font-weight:500;display:flex;gap:7px}
+.card.st-done .c-title svg{margin-top:2px;color:var(--done)}
+.card.st-done{padding:9px 12px}
+.c-done{display:flex;gap:6px;align-items:flex-start;margin-top:6px;font-size:12px;color:var(--ink3);line-height:1.35}
+.c-done .mk{--s:16px;margin-top:0}
+.c-done span{text-wrap:pretty;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+[data-look="playful"] .card.st-done{box-shadow:0 0 0 2px var(--line)}
+.att{display:flex;align-items:center;gap:9px;margin-top:9px;padding-left:28px;text-decoration:none;color:inherit;min-width:0}
+.att:hover .ab b{text-decoration:underline;text-underline-offset:2px}
+.att .ab{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
+.att .ab b{font-weight:500;font-size:12.5px;text-wrap:pretty;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.att .ab span{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-look="playful"] #pStatus{box-shadow:0 0 0 2px var(--line),2px 2px 0 2px var(--line)}
+.ki{flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--page);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink2)}
+.ki.pr{background:var(--agentBg);box-shadow:none;color:var(--agent)}
+.ki.fig{background:#1e1e1e;box-shadow:none}
+.ki svg{max-width:15px;max-height:15px}
+/* choices the agent left: one row each, "A · Lime, smile mark", and Pick */
+.opts{margin-top:8px;padding-left:28px;display:flex;flex-direction:column}
+.opt{display:flex;align-items:center;gap:5px;min-height:29px;font-size:12.5px;line-height:1.3;color:var(--ink)}
+.opt .ol{flex:none;color:var(--ink3);font-weight:500;font-variant-numeric:tabular-nums}
+.opt .ot{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.opt .go{flex:none;height:22px;padding:0 10px;border-radius:99px;font-size:11.5px;font-weight:500;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2);transition:background .12s,color .12s}
+.opt .go:hover,.opt .go:focus-visible{background:var(--lime);color:#1f2600;box-shadow:none}
+[data-look="playful"] .opt .go{box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600}
+.big.pk .opts{margin:0;padding:2px 14px}
+.big.pk .opt{min-height:46px;font-size:13.5px}
+.big.pk .opt+.opt{border-top:1px solid var(--line)}
+.big.pk .go{height:28px;padding:0 14px;font-size:12.5px}
+.big+.big{margin-top:10px}
+/* hover hand-off */
+.handoff{position:absolute;right:8px;bottom:8px;opacity:0;transition:opacity .12s;font-size:11.5px;font-weight:600;height:24px;padding:0 10px;border-radius:99px;background:var(--pill);color:var(--pillInk);box-shadow:0 4px 10px -4px rgba(0,0,0,.4)}
+.card:hover .handoff,.card:focus-within .handoff,.handoff.show{opacity:1}
+.card.st-todo:hover .due,.card.st-todo:focus-within .due,.card:has(.handoff.show) .due{visibility:hidden}
+[data-look="playful"] .handoff{border:1.5px solid var(--line);box-shadow:2px 2px 0 var(--line)}
+.board.moving .list{overflow:visible}
+.card.flying{box-shadow:0 22px 44px -14px rgba(15,15,15,.32),0 6px 14px -6px rgba(15,15,15,.18),0 0 0 1px rgba(15,15,15,.08)}.board.moving .card{content-visibility:visible}
+/* the agent picker */
+.picker{position:fixed;z-index:8;min-width:188px;padding:5px;border-radius:12px;background:var(--panel);box-shadow:0 12px 32px -8px rgba(0,0,0,.28),0 0 0 1px var(--line2);display:flex;flex-direction:column}
+.picker.in{animation:pkin .16s ease-out}
+@keyframes pkin{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.picker .pk-h{font-size:11.5px;font-weight:600;color:var(--ink3);padding:5px 9px 4px}
+.picker button{display:flex;align-items:center;gap:9px;height:36px;padding:0 9px;border-radius:8px;font-size:13px;font-weight:500;color:var(--ink);text-align:left}
+.picker button:hover,.picker button:focus-visible{background:var(--hover);outline:none}
+.picker .mk{--s:22px}
+[data-look="playful"] .picker{border:2px solid var(--line);box-shadow:4px 4px 0 var(--line)}
+/* the option you picked, while the agent works on it */
+.opt.picked{margin:0 -8px;padding:0 8px;border-radius:8px;background:var(--hover);font-weight:600}
+.big.pk .opt.picked{margin:0 -6px;padding:0 20px}
+.big.pk .opt.picked+.opt,.big.pk .opt+.opt.picked{border-top-color:transparent}
+.opt.other .ot,.opt.other .ol{color:var(--ink3)}
+.opt .pkd{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--done)}
+.empty.evt.working span{color:var(--ink2)}
+.empty{font-size:12.5px;color:var(--ink3);padding:14px 10px;text-align:center;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);line-height:1.4}
+/* ---------- the open card ---------- */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.06);opacity:0;pointer-events:none;transition:opacity .15s}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(452px,100%);visibility:hidden;background:var(--panel);box-shadow:-24px 0 48px -24px rgba(0,0,0,.22),-1px 0 0 var(--line);transform:translateX(102%);transition:transform .2s ease,visibility 0s linear .2s;display:flex;flex-direction:column;z-index:5}
+.open .panel{transition:transform .2s ease;transform:none;visibility:visible}.open .scrim{opacity:1;pointer-events:auto}
+[data-look="playful"] .panel{border-left:2px solid var(--line);box-shadow:-6px 0 0 rgba(31,26,23,.12)}
+.p-head{display:flex;align-items:center;gap:6px;padding:12px 14px 0 22px;color:var(--ink3);font-size:12px;flex:none}
+.p-head .sp{flex:1}
+.p-head .hb{height:28px;padding:0 10px;border-radius:8px;font-size:12.5px;color:var(--ink2)}
+.p-head .hb:hover{background:var(--hover);color:var(--ink)}
+.p-head .x{width:30px;height:30px;border-radius:8px;font-size:19px;color:var(--ink2)}
+.p-head .x:hover{background:var(--hover)}
+.p-body{flex:1;overflow-y:auto;padding:4px 22px 24px;-webkit-mask-image:linear-gradient(#000 calc(100% - 30px),transparent);mask-image:linear-gradient(#000 calc(100% - 30px),transparent)}
+.p-title{width:100%;border:0;background:transparent;font:var(--titleW) 21px/1.25 var(--titleFont);letter-spacing:-.01em;padding:4px 0;outline:none;resize:none;color:var(--ink)}
+.props{display:grid;grid-template-columns:88px 1fr;gap:4px 10px;align-items:center;margin:6px 0 16px;font-size:13px}
+.props label,.props .pl{color:var(--ink2)}
+.datechip{position:relative;display:inline-flex;align-items:center;height:28px;padding:0 6px;margin-left:-6px;border-radius:6px;width:fit-content;cursor:pointer}
+.props #pTheme{width:fit-content;field-sizing:content;min-width:8ch;margin-left:0;padding:2px 9px 2px 22px;border-radius:5px;color:var(--ink);background:radial-gradient(circle at 10px 50%,hsl(var(--h) 58% 56%) 3.5px,transparent 4px)}
+.props #pTheme:placeholder-shown{background:var(--hover);padding-left:9px;color:var(--ink2)}
+.thwrap{position:relative;display:inline-flex}
+.thmenu{position:absolute;z-index:9;top:calc(100% + 4px);left:0;min-width:220px;max-height:260px;overflow:auto;padding:5px;border-radius:10px;background:var(--panel);box-shadow:0 12px 32px -8px rgba(0,0,0,.28),0 0 0 1px var(--line2);display:flex;flex-direction:column}
+.thmenu[hidden]{display:none}
+.thmenu button{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 9px;border-radius:7px;font-size:13px;color:var(--ink);text-align:left;white-space:nowrap}
+.thmenu button:hover,.thmenu button[aria-selected="true"]{background:var(--hover)}
+.thmenu .sw{flex:none;width:9px;height:9px;border-radius:50%;background:hsl(var(--h) 60% 62%)}
+.thmenu .sw.none{background:none;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.thmenu .hint{padding:6px 9px 3px;font-size:11.5px;color:var(--ink3);white-space:normal}
+.datechip:hover{background:var(--hover)}
+.props .datechip input{position:absolute;inset:0;opacity:0;max-width:none;margin:0;cursor:pointer}
+/* Chromium opens the calendar only from its icon: stretch the icon over the whole date so any click opens it. */
+.props .datechip input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;margin:0;padding:0;opacity:0;cursor:pointer}
+#pStatus{appearance:none;-webkit-appearance:none;width:fit-content;height:28px;padding:0 14px 0 26px;margin:0;border-radius:99px;font-weight:600;font-size:12.5px;cursor:pointer;background:var(--hover) radial-gradient(circle at 14px 50%,var(--dot,var(--ink3)) 0 4px,transparent 4.5px)}
+#pStatus[data-st="agent"]{--dot:var(--lilac)}#pStatus[data-st="you"]{--dot:#1f2600;background-color:var(--lime);color:#1f2600}#pStatus[data-st="done"]{--dot:var(--done)}
+#pStatus option{background:var(--panel);color:var(--ink)}
+.props input,.props select{border:0;background:transparent;padding:4px 6px;margin-left:-6px;border-radius:5px;outline:none;width:100%;max-width:220px}
+.props input:hover,.props select:hover,.props input:focus,.props select:focus{background:var(--hover)}
+.props .who{display:flex;align-items:center;gap:7px;padding:3px 0}
+.props .who .mk{--s:20px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
+.acts .btn{height:34px}
+/* the agent's progress, large */
+.deliv:not(:empty)+#pWork .p-work{margin-top:14px}
+.p-work{margin:0 0 18px;padding:14px;border-radius:12px;background:var(--agentBg);color:var(--agent)}
+.p-work .hr{display:flex;align-items:center;gap:10px}
+.p-work .hr .mk{--s:34px}
+.p-work .hl{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.p-work .hl b{color:var(--ink);font-weight:650}
+.p-work .hl span{font-size:12.5px;color:var(--ink2)}
+.p-work.wait{background:transparent;box-shadow:inset 0 0 0 1px var(--line2)}
+.p-work .wacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.launch{display:inline-flex;align-items:center;font-size:12.5px;color:var(--ink2)}
+.launch select{field-sizing:content;height:34px;border:0;background:var(--hover);border-radius:999px;padding:0 10px;color:var(--ink);font:inherit;max-width:260px;cursor:pointer}
+.p-work.stop{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.p-work.stop .hl b{color:var(--late)}
+.c-agent.stop .wl b{color:var(--late)}
+.c-agent.stop .stp{color:var(--ink2)}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--ink2)}
+.steps li{display:flex;align-items:center;gap:8px}
+.steps li svg{color:var(--done)}
+.steps li.now{color:var(--ink);font-weight:600}
+.steps li.next{color:var(--ink3)}
+.steps li i{width:14px;height:14px;flex:none;display:grid;place-items:center}
+.steps li.next i::before{content:"";width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor;opacity:.7}
+.steps li.now i::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--lilac);box-shadow:0 0 0 3px rgba(184,166,245,.35);animation:pulse 1.6s ease-in-out infinite}
+[data-look="playful"] .p-work:not(.wait){box-shadow:inset 0 0 0 2px var(--line)}
+/* the work that came back, large */
+.sec{font-size:12px;font-weight:600;color:var(--ink2);margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+.sec:first-child{margin-top:0}
+.deliv{margin:0 0 6px}
+.big{display:block;border-radius:12px;background:var(--card);box-shadow:var(--shadow);overflow:hidden;text-decoration:none;color:inherit;transition:box-shadow .18s,transform .18s}
+a.big:hover{box-shadow:var(--shadowUp);transform:translateY(-1px)}
+[data-look="playful"] .big{border-radius:16px}
+.big .ft{display:flex;align-items:center;gap:10px;padding:11px 14px;color:var(--ink);text-decoration:none}
+div.big a.ft:hover{background:var(--hover)}
+.big .ft .ab{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
+.big .ft b{font-weight:600;font-size:13.5px}
+.big .ft .ab>span{font-size:12px;color:var(--ink3)}
+.big .open{font-size:12px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:4px;white-space:nowrap;height:28px;padding:0 12px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--line2)}
+[data-look="playful"] .big .open{box-shadow:inset 0 0 0 2px var(--line)}
+[data-look="linear"] .ki.fig{box-shadow:inset 0 0 0 1px var(--line2)}
+.desc{width:100%;min-height:44px;border:0;border-radius:6px;background:transparent;padding:6px 0;line-height:1.55;outline:none;resize:none;overflow:hidden;color:var(--ink)}
+.desc:hover,.desc:focus{background:var(--hover);padding:6px 8px;margin:0 -8px;width:calc(100% + 16px)}
+.ro-note{font-size:12px;color:var(--ink3);margin:4px 0 0}
+/* thread */
+.thread{display:flex;flex-direction:column;gap:14px}
+.empty.evt{display:flex;align-items:center;gap:9px;text-align:left;box-shadow:none;padding:2px 0;color:var(--ink2)}
+.empty.evt .mk{--s:22px}
+.empty.evt b{color:var(--ink);font-weight:600}
+.cm{display:grid;grid-template-columns:26px 1fr;gap:9px}
+.cm .mk{--s:24px;margin-top:1px}
+.cm .who{font-size:13px;font-weight:650}.cm .when{font-size:11.5px;color:var(--ink3);font-weight:400;margin-left:6px}
+.cm .txt{margin-top:2px;line-height:1.5;word-break:break-word;color:var(--ink)}
+.cm .txt p{margin:0 0 6px}.cm .txt p:last-child{margin-bottom:0}
+.cm .txt ul{margin:0 0 6px;padding-left:18px}.cm .txt li{margin:2px 0}
+.cm .txt code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--hover);border-radius:4px;padding:0 3px}
+.cm .atts{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.cm .atts a.lk{margin-top:0}
+.cm .txt .atts{margin:6px 0 8px}
+.cm .full{margin-top:6px;font-size:12px;font-weight:600;color:var(--ink3)}
+.cm .full:hover{color:var(--ink)}
+.cm .txt a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--ink3);text-underline-offset:2px}
+.cm a.lk{color:var(--ink);display:flex;width:100%;max-width:340px;align-items:center;gap:10px;margin-top:8px;padding:8px;border-radius:10px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line2);text-decoration:none;white-space:normal}
+.cm a.lk:hover{background:var(--hover)}
+.lk .ab{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.lk .ab b{font-weight:600;font-size:12.5px}
+.lk .ab span{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm.pending .txt{opacity:.6}
+.compose{display:flex;gap:8px;padding:12px 22px 16px;align-items:flex-end;border-top:1px solid var(--line);background:var(--panel);flex:none}
+.compose textarea{flex:1;min-height:38px;max-height:140px;border:0;border-radius:12px;background:var(--hover);padding:9px 12px;outline:none;resize:none}
+.compose .btn{height:38px}
+[data-look="playful"] .compose textarea{background:#fff;box-shadow:inset 0 0 0 2px var(--line)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1c1a;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.28);z-index:9}
+#feeds{display:none}
+.open .board{padding-right:474px}
+.open .col[data-col="done"]{display:none}
+.tight.open .side{display:none}
+.card.back{animation:back 2.4s ease}
+@keyframes back{0%{transform:translateY(-14px) scale(1.04);box-shadow:0 0 0 3px var(--lime),var(--shadowUp)}35%{transform:none;box-shadow:0 0 0 3px var(--lime),var(--shadowUp)}100%{box-shadow:var(--shadow)}}
+@media (max-width:900px){.side{display:none}}
+@media (max-width:700px){.board{padding:4px 12px 12px}.col{min-width:78vw}.top{flex-wrap:wrap;padding:12px}.open .board{padding-right:12px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head><body>
+<div class="app" id="app">
+  <nav class="side" aria-label="Board">
+    <p class="brand"><span class="ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2h3v10H2zM5.5 2h3v6h-3zM9 2h3v8H9z" fill="currentColor"/></svg></span><span id="boardName">Task board</span></p>
+    <div class="nav" id="nav"></div>
+    <div class="sh">Agents<span class="n" id="agN"></span></div>
+    <div class="agents" id="agents"></div>
+    <div class="nav" id="themesNav"></div>
+    <div class="sfoot busy" id="sfoot">Connecting to Native…</div>
+  </nav>
+  <div class="main">
+    <header class="top">
+      <h1 id="view">All tasks</h1><span class="cnt" id="cnt"></span>
+      <div class="status" id="status" aria-live="polite"></div>
+      <span class="sp"></span>
+      <div class="looks" role="group" aria-label="Look">
+        <button type="button" data-look="notion">Calm</button><button type="button" data-look="linear">Crisp</button><button type="button" data-look="playful">Playful</button>
+      </div>
+      <button type="button" class="btn" id="newTask">+ New task</button>
+    </header>
+    <main class="board" id="board"></main>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" aria-label="Task" aria-hidden="true">
+  <div class="p-head"><span id="pPath">Task board</span><span class="sp"></span><button type="button" class="hb" id="pArchive">Archive</button><button type="button" class="x" id="pClose" aria-label="Close">×</button></div>
+  <div class="p-body" id="pBody">
+    <textarea class="p-title" id="pTitle" rows="1" placeholder="Untitled"></textarea>
+    <div class="props">
+      <label for="pStatus">Status</label><select id="pStatus"></select>
+      <label for="pDue">Due</label><span class="datechip"><span id="pDueText"></span><input id="pDue" type="date"></span>
+      <label for="pTheme">Theme</label><span class="thwrap"><input id="pTheme" placeholder="Anything: launch, house, hiring…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="thMenu"><span class="thmenu" id="thMenu" role="listbox" hidden></span></span>
+      <span class="pl" id="pAgL">Agent</span><span class="who" id="pAg"></span>
+    </div>
+    <div class="deliv" id="pDeliv"></div>
+    <div id="pWork"></div>
+    <div class="acts">
+      <button type="button" class="btn" id="pDone" hidden>Mark done</button>
+      <button type="button" class="btn" id="pHand">Hand to agent</button>
+      <span class="launch" id="pLaunch" hidden><select id="pAgentPick" aria-label="Agent, model and effort"></select></span>
+      <button type="button" class="btn ghost" id="pStop" hidden>Stop</button>
+      <button type="button" class="btn ghost" id="pChat">Open in chat</button>
+    </div>
+    <div class="acts" style="gap:8px;flex-wrap:wrap;margin-top:8px" id="chatTools" hidden>
+      <select class="btn ghost" id="relink" aria-label="Reconnect a chat" style="max-width:100%;min-width:0"></select>
+      <button type="button" class="btn ghost" id="checked" hidden>I checked the chat</button>
+      <button type="button" class="btn ghost" id="checkStart" hidden>Check start</button>
+    </div>
+    <div class="sec">Thread</div>
+    <div class="thread" id="pThread"></div>
+    <div class="sec" id="pDescL">Brief</div>
+    <textarea class="desc" id="pDesc" placeholder="What needs doing? Your agent reads this."></textarea>
+    <p class="ro-note" id="pDescNote" hidden></p>
+  </div>
+  <div class="compose"><textarea id="pComment" rows="1" placeholder="Reply, or tell the agent what to change…"></textarea><button type="button" class="btn" id="pSend">Send</button></div>
+</aside>
+<div class="toast" id="toast" hidden></div>
+<div id="feeds"></div>
+<script type="module">
+// Task board: hand a card to your agent; it does the work and comments back here.
+// Speed first. Everything is drawn from the copy Native keeps for this app on this device (kit.createAppState), so the
+// board appears at once, even while Native starts up, is read-only or offline. Native is read in the background and
+// merged in; changes save to Native one at a time per card, each under its own idempotency key, retried until confirmed.
+// Data: one WorkItem/task record per card, in one folder. Every field the board draws is a plain facet or a record
+// column, so the board is ONE folder-wide read of ids, names, summaries and facets. A card's description (its body)
+// and its thread (comments: Annotation/comment records with a part_of link to the card) are read only for the card
+// that is open. See README.md.
+const nat = window.native || {};
+const kit = nat.kit;
+const $ = (id) => document.getElementById(id);
+const T0 = performance.now();
+const COLS = [
+  { k: 'todo', n: 'To do' },
+  { k: 'agent', n: 'With an agent' },
+  { k: 'you', n: 'Needs you' },
+  { k: 'done', n: 'Done' },
+];
+const COL_OF = Object.fromEntries(COLS.map((c) => [c.k, c]));
+const FOLDER_NAME = 'Task board';
+const SHOW_DONE = 60;
+// Facets the board draws. `tb_` keeps them clear of anything else in the workspace.
+const F = { st: 'tb_status', due: 'tb_due', th: 'tb_theme', rk: 'tb_rank', ag: 'tb_agent', nt: 'tb_note', na: 'tb_note_at', l: 'tb_lid', ch: 'tb_chat', ho: 'tb_handoff',
+  lk: 'tb_link', lt: 'tb_link_title', lm: 'tb_link_meta', pl: 'tb_plan', sn: 'tb_step_n', op: 'tb_options', fo: 'tb_for', pk: 'tb_picked' };
+const FKEYS = Object.values(F);
+const SQL_FOLDER = "SELECT r.id FROM records r JOIN facet_values f ON f.record_id = r.id AND f.key = 'tb_board' WHERE r.type = 'Collection' AND r.deleted_at IS NULL AND r.archived = 0 ORDER BY r.created_at_ms ASC, r.id ASC LIMIT 1";
+const SQL_BOARD = 'SELECT r.id, substr(r.name, 1, 300) AS name, substr(r.summary, 1, 200) AS summary, r.last_activity_at_ms AS at, '
+  + Object.entries(F).map(([k, key]) => "MAX(CASE WHEN f.key = '" + key + "' THEN substr(f.value, 1, 300) END) AS " + k).join(', ')
+  + " FROM records r LEFT JOIN facet_values f ON f.record_id = r.id AND f.key IN (" + FKEYS.map((k) => "'" + k + "'").join(', ') + ")"
+  + " WHERE r.home_id = ?1 AND r.type = 'WorkItem' AND r.kind = 'task' AND r.deleted_at IS NULL AND r.archived = 0"
+  + ' GROUP BY r.id, r.name, r.summary, r.last_activity_at_ms ORDER BY r.last_activity_at_ms DESC, r.id ASC LIMIT 2000';
+const SQL_BODY = 'SELECT id, substr(body, 1, 60000) AS body, length(body) AS blen FROM records WHERE id = ?1 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1';
+const SQL_THREAD = "SELECT r.id, substr(r.body, 1, 8000) AS body, r.created_at_ms AS at, f.value AS by FROM links l JOIN records r ON r.id = l.source_id LEFT JOIN facet_values f ON f.record_id = r.id AND f.key = 'tb_by' WHERE l.target_id = ?1 AND l.relationship = 'part_of' AND r.type = 'Annotation' AND r.deleted_at IS NULL ORDER BY r.created_at_ms ASC, r.id ASC LIMIT 200";
+window.__tb = { SQL_FOLDER, SQL_BOARD, SQL_BODY, SQL_THREAD, marks: {} };
+window.__tbSha = (s) => sha256(s);
+const mark = (k) => { window.__tb.marks[k] = Math.round((performance.now() - T0) * 10) / 10; try { performance.mark('tb-' + k); } catch {} };
+
+// ---------- small helpers ----------
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const newId = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : newId() + newId());
+// Each theme on the board gets its own colour from a short list (no greens near lime, no lilac), and keeps it: moving
+// cards between themes never changes a theme's colour. A new theme takes the colour its name picks unless that is close
+// to one already taken, then the free colour furthest from the rest, choosing first from colours no theme has held. A
+// theme no longer on any card keeps its colour until a new theme needs it, and a half-typed name (the start of a theme
+// on the board) lets its colour go at once. Colours are saved with the board's settings on this device.
+const TH_HUES = [214, 28, 150, 334, 48, 186, 4];
+const thSlot = new Map(); // theme -> index into TH_HUES, including themes no longer on any card
+const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+const thPref = (s) => { let h = 7; for (const c of String(s).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % TH_HUES.length; };
+function shareHues(names) {
+  const before = JSON.stringify([...thSlot]), live = new Set(names);
+  for (const n of [...thSlot.keys()]) if (!live.has(n) && names.some((x) => x.startsWith(n))) thSlot.delete(n);
+  const taken = new Map(); // colour -> the theme on the board that has it
+  for (const n of names) if (thSlot.has(n) && !taken.has(thSlot.get(n))) taken.set(thSlot.get(n), n);
+  for (const n of names) {
+    if (taken.get(thSlot.get(n)) === n) continue;
+    const used = [...taken.keys()], free = TH_HUES.map((_, i) => i).filter((i) => !taken.has(i));
+    if (!free.length) { thSlot.set(n, thPref(n)); continue; }
+    const held = new Set([...thSlot].filter(([k]) => !live.has(k)).map(([, i]) => i));
+    const open = free.filter((i) => !held.has(i)), pool = open.length ? open : free;
+    const far = (i) => Math.min(360, ...used.map((u) => hueGap(TH_HUES[i], TH_HUES[u])));
+    const p = thPref(n);
+    const i = pool.includes(p) && far(p) >= 60 ? p : pool.reduce((b, x) => (far(x) > far(b) ? x : b), pool[0]);
+    for (const [k, v] of [...thSlot]) if (v === i && !live.has(k)) thSlot.delete(k);
+    thSlot.set(n, i); taken.set(i, n);
+  }
+  while (thSlot.size > 60) { const k = [...thSlot.keys()].find((x) => !live.has(x)); if (k === undefined) break; thSlot.delete(k); }
+  if (JSON.stringify([...thSlot]) !== before) persistSoon();
+}
+const hue = (s) => { const i = thSlot.get(String(s)); return TH_HUES[i === undefined ? thPref(s) : i]; };
+const initials = (s) => String(s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+const summaryOf = (md) => String(md || '').replace(/[#*_`>\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+function sha256(str) {
+  const b = new TextEncoder().encode(str); const K = [], H = [];
+  let n = 2, c = 0; const fr = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  while (c < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) { if (c < 8) H[c] = fr(Math.pow(n, 1 / 2)); K[c] = fr(Math.pow(n, 1 / 3)); c++; } n++; }
+  const l = b.length, words = new Array(((l + 9 + 63) >> 6) << 4).fill(0);
+  for (let i = 0; i < l; i++) words[i >> 2] |= b[i] << (24 - (i % 4) * 8);
+  words[l >> 2] |= 0x80 << (24 - (l % 4) * 8); words[words.length - 1] = l * 8; words[words.length - 2] = Math.floor(l / 0x20000000);
+  const w = new Array(64), rr = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let j = 0; j < words.length; j += 16) {
+    let [a, bb, cc, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      w[i] = i < 16 ? words[j + i] | 0 : (w[i - 16] + (rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) + w[i - 7] + (rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10))) | 0;
+      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & bb) ^ (a & cc) ^ (bb & cc))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = cc; cc = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + bb) | 0; H[2] = (H[2] + cc) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function dueLabel(s) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s || '')) return '';
+  const d = new Date(s.slice(0, 10) + 'T12:00:00'), t = new Date(today() + 'T12:00:00'), days = Math.round((d - t) / 864e5);
+  if (days === 0) return 'Today'; if (days === 1) return 'Tomorrow'; if (days === -1) return 'Yesterday';
+  if (days > 1 && days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+const ago = (ms) => { const s = (Date.now() - ms) / 1000; if (s < 50) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+
+// ---------- state ----------
+// A card: l local id, r record id, t title, sm summary, st status, due, th theme, rk rank (number), ag agent, nt note,
+// na note time (ms), ch chat target, ho handed-off time, at last activity; what the agent brought back: lk link, lt its
+// title, lm a short line about it ("Google Doc · 3 pages", "+42 −7 · Checks passed"); while it works: pl its plan (steps
+// separated by |) and sn the step it is on; when it needs you to choose: op the options (separated by |) and pk the one you picked (A, B, …); fo the agent you
+// handed it to (empty: any agent). Unsaved field changes: dirty[field] = version.
+const tasks = new Map();
+let folder = null, folderKey = null, folderMade = false, look = 'notion', sel = null, seen = {}, agentPref = null;
+const bodies = new Map();   // lid -> { md, dg, blen } (only cards that have been opened; capped)
+const threads = new Map();  // lid -> [{ id, body, at, by }]
+const outbox = [];          // your comments not yet in Native: { l, tl, body, at, key }
+let more = 0;               // cards Native has that did not fit in the device copy
+const MAX_OPEN_CACHE = 12;
+
+function task(l) { return tasks.get(l); }
+const live = () => [...tasks.values()].filter((t) => !t.x);
+const isDirty = (t) => t.dirty && Object.keys(t.dirty).length > 0;
+// Archived before its first save: never sent, nothing waiting (Undo brings it back as a new card).
+const unborn = (t) => !!t.x && !t.r && !t.made && !t.landed && !t.p && !t.ck;
+function touch(t, fields) {
+  t.v = (t.v || 0) + 1; t.dirty = t.dirty || {};
+  for (const f of fields) t.dirty[f] = t.v;
+  t.at = Date.now();
+}
+function rankFor(st, before) {
+  // A fractional rank: a move rewrites one card. Lower ranks sit higher in a column.
+  const col = live().filter((t) => t.st === st).sort(byRank);
+  if (!col.length) return 1000;
+  if (before === undefined) return col[0].rk - 1000; // top
+  const i = col.findIndex((t) => t.l === before);
+  if (i <= 0) return col[0].rk - 1000;
+  return (col[i - 1].rk + col[i].rk) / 2;
+}
+const byRank = (a, b) => (a.rk - b.rk) || (b.at - a.at) || (a.l < b.l ? -1 : 1);
+
+// ---------- device copy ----------
+// Native keeps one bounded snapshot per app on this device (about 64 KB of JSON). Unsaved work goes in first, then
+// cards in the order they matter (open columns before Done), then the most recently opened descriptions and threads.
+const BUDGET = 60000;
+let loadedCopy = false, copyRead = false, store = null, storeKind = 'none', storeOk = true, saveTimer = null, saveChain = Promise.resolve();
+// desc: the brief as typed. A card with anything not yet in Native keeps its brief here, so a reload, crash or closed
+// window never loses it (the device copy is the only place unsent text lives). ck: the key of the card's first save.
+// landed: Native already made the card from an earlier attempt; the board waits for its id, then sends what's on screen.
+const PACK_KEYS = ['delivery','restedAt','directUser','turnKey','l', 'r', 't', 'sm', 'desc', 'st', 'due', 'th', 'rk', 'ag', 'nt', 'na', 'ch', 'ho', 'lk', 'lt', 'lm', 'pl', 'sn', 'op', 'fo', 'pk', 'at', 'dirty', 'p', 'x', 'made', 'err', 'ck', 'landed', 'v'];
+function packTask(t, lean) {
+  const o = {};
+  for (const k of PACK_KEYS) { const v = t[k]; if (v === undefined || v === null || v === false) continue; if (v === '' && k !== 'desc') continue; o[k] = v; }
+  if (o.r && o.r === o.l) delete o.l;
+  if (o.dirty && !Object.keys(o.dirty).length) delete o.dirty;
+  if (lean) { delete o.sm;  if (o.nt) o.nt = o.nt.slice(0, 60); }
+  return o;
+}
+// Clean cards (nothing waiting to save) are kept as short arrays, themes and agent names as indexes into a shared list:
+// [r, t, sm, status letter, due, theme#, rank, agent#, note, note time, chat, last activity, local id, link, link title,
+//  link line, plan, step, options, the agent it is for, the option you picked].
+const ST1 = { todo: 't', agent: 'a', you: 'y', done: 'd' }, ST1R = { t: 'todo', a: 'agent', y: 'you', d: 'done' };
+// Record ids are UUIDs: kept as 22 base64url characters instead of 36. Due dates as days since 2000, in base 36.
+const UU = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function idIn(id) { if (!id || !UU.test(id)) return id || ''; const hx = id.replace(/-/g, ''); let b = ''; for (let i = 0; i < 32; i += 2) b += String.fromCharCode(parseInt(hx.slice(i, i + 2), 16)); return '~' + btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function idOut(s) { if (!s || s[0] !== '~') return s || ''; const b = atob(s.slice(1).replace(/-/g, '+').replace(/_/g, '/')); let hx = ''; for (let i = 0; i < b.length; i++) hx += b.charCodeAt(i).toString(16).padStart(2, '0'); return hx.slice(0, 8) + '-' + hx.slice(8, 12) + '-' + hx.slice(12, 16) + '-' + hx.slice(16, 20) + '-' + hx.slice(20); }
+const D0 = Date.UTC(2000, 0, 1);
+const dueIn = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? '.' + Math.round((Date.parse(d + 'T00:00:00Z') - D0) / 864e5).toString(36) : (d || ''));
+const dueOut = (d) => (d && d[0] === '.' ? new Date(D0 + parseInt(d.slice(1), 36) * 864e5).toISOString().slice(0, 10) : (d || ''));
+function packRow(t, lean, dict) {
+  const ix = (v) => { if (!v) return ''; let i = dict.indexOf(v); if (i < 0) { dict.push(v); i = dict.length - 1; } return i; };
+  const a = [idIn(t.r), t.t || '', lean ? '' : (t.sm || '').slice(0, 90), ST1[t.st] || 't', dueIn(t.due), ix(t.th), t.rk || 0, ix(t.ag),
+    lean && t.st === 'done' ? '' : (t.nt || '').slice(0, lean ? 60 : 140), t.na ? Math.round(t.na / 1000).toString(36) : '', t.ch || '', Math.round((t.at || 0) / 1000).toString(36), t.r === t.l ? '' : idIn(t.l),
+    lean && t.st === 'done' ? '' : (t.lk || ''), lean && t.st === 'done' ? '' : (t.lt || '').slice(0, 80), lean && t.st === 'done' ? '' : (t.lm || '').slice(0, 60), t.st === 'agent' ? (t.pl || '').slice(0, 240) : '', t.st === 'agent' ? (t.sn || '') : '', t.st === 'you' || (t.st === 'agent' && t.pk) ? (t.op || '').slice(0, 240) : '', t.st === 'agent' ? (t.fo || '').slice(0, 60) : '', t.st === 'agent' ? (t.pk || '') : '', t.ho || '', t.restedAt || '', t.directUser || '', t.turnKey || ''];
+  while (a.length && (a[a.length - 1] === '' || a[a.length - 1] === 0)) a.pop();
+  return a;
+}
+function unpackRow(a, dict) {
+  const g = (i) => (a[i] === undefined ? '' : a[i]);
+  const r = idOut(g(0)) || null, l = idOut(g(12)) || r;
+  return { l, r, made: !!r, t: g(1), sm: g(2), st: ST1R[g(3)] || 'todo', due: dueOut(g(4)), th: g(5) === '' ? '' : dict[g(5)] || '', rk: Number(g(6)) || 0, ag: g(7) === '' ? '' : dict[g(7)] || '', nt: g(8), na: g(9) ? parseInt(g(9), 36) * 1000 : 0, ch: g(10), at: g(11) ? parseInt(g(11), 36) * 1000 : 0, lk: g(13), lt: g(14), lm: g(15), pl: g(16), sn: String(g(17)), op: g(18), fo: g(19), pk: g(20), ho:g(21), restedAt:+g(22), directUser:g(23), turnKey:g(24), ...(g(22) ? {na:+g(22)} : {}) };
+}
+function pack() {
+  const order = [...tasks.values()].filter((t) => !(t.x && !t.p && !isDirty(t)) && !unborn(t))
+    .sort((a, b) => ((isDirty(b) || !!b.p) - (isDirty(a) || !!a.p)) || ((a.st === 'done') - (b.st === 'done')) || (b.at - a.at));
+  const full = [], rows = [], dict = []; let size = 600, skipped = 0;
+  const ob = outbox.map((c) => ({ ...c }));
+  size += JSON.stringify(ob).length;
+  for (const t of order) {
+    const busy = !!t.delivery || isDirty(t) || !!t.p || !!t.err || !t.r;
+    if (busy) { const s = JSON.stringify(packTask(t, false)); full.push(JSON.parse(s)); size += s.length + 1; continue; }
+    const row = packRow(t, size > BUDGET * 0.3, dict);
+    const n = JSON.stringify(row).length + 1;
+    if (size + n > BUDGET * 0.88) { skipped++; continue; }
+    rows.push(row); size += n;
+  }
+  size += JSON.stringify(dict).length;
+  const bo = [], th = [];
+  for (const [l, b] of [...bodies.entries()].reverse()) {
+    const s = JSON.stringify([l, b]); if (size + s.length > BUDGET) break; bo.push([l, b]); size += s.length;
+    const tr = threads.get(l); if (tr) { const s2 = JSON.stringify([l, tr]); if (size + s2.length <= BUDGET) { th.push([l, tr]); size += s2.length; } }
+  }
+  return { v: 2, folder, folderKey, folderMade, look, agentPref, thColours: Object.fromEntries(thSlot), sel, seen: trimSeen(), tasks: full, rows, dict, more: skipped, bodies: bo.reverse(), threads: th.reverse(), outbox: ob };
+}
+function trimSeen() { const o = {}; for (const t of live()) if (seen[t.l]) o[t.l] = seen[t.l]; return o; }
+function persistSoon(ms = 120) { if (!store || !loadedCopy) return; if (saveTimer && ms > 0) return; clearTimeout(saveTimer); saveTimer = setTimeout(persist, ms); }
+// The smallest copy that still holds everything not yet in Native: used when the full copy doesn't fit.
+function packUnsent() {
+  const full = [...tasks.values()].filter((t) => !!t.delivery || isDirty(t) || !!t.p || !!t.err || !t.r || t.landed).map((t) => packTask(t, true));
+  for (const o of full) { const t = task(o.l || o.r); if (t && t.desc !== undefined) o.desc = t.desc; if (t && t.sm) o.sm = t.sm; }
+  return { v: 2, folder, folderKey, folderMade, look, agentPref, thColours: Object.fromEntries(thSlot), sel, seen: {}, tasks: full, rows: [], dict: [], more: 0, bodies: [], threads: [], outbox: outbox.map((c) => ({ ...c })) };
+}
+function persist() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!store || !loadedCopy) return Promise.resolve();
+  const run = saveChain.then(async () => {
+    let ok = false;
+    try { const r = await store.save({ entries: [], data: pack() }); ok = !!r && r.status === 'ok'; } catch { ok = false; }
+    if (!ok) { try { const r = await store.save({ entries: [], data: packUnsent() }); ok = !!r && r.status === 'ok'; } catch { ok = false; } }
+    storeOk = ok;
+    showStatus();
+  });
+  saveChain = run.catch(() => {});
+  return run;
+}
+addEventListener('pagehide', () => { if (saveTimer) persist(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) persist(); else if (!document.hidden) nudge(); });
+function mergeData(a, b) {
+  if (!a) return b; if (!b) return a;
+  const m = new Map();
+  const all = (d) => [...(d.rows || []).map((r) => unpackRow(r, d.dict || [])), ...(d.tasks || [])];
+  for (const t of [...all(a), ...all(b)]) { const l = t.l || t.r; const c = m.get(l); if (!c || (t.at || 0) > (c.at || 0)) m.set(l, t); }
+  const ob = new Map(); for (const c of [...(a.outbox || []), ...(b.outbox || [])]) ob.set(c.l, c);
+  return { ...a, folder: a.folder || b.folder, thColours: { ...(b.thColours || {}), ...(a.thColours || {}) }, tasks: [...m.values()], rows: [], dict: [], outbox: [...ob.values()] };
+}
+function absorb(data) {
+  if (!data) return;
+  if (data.folder && !folder) folder = data.folder;
+  if (data.folderKey && !folderKey) folderKey = data.folderKey;
+  folderMade = folderMade || !!data.folderMade;
+  if (data.look) look = data.look;
+  if (data.agentPref && typeof data.agentPref === 'object') agentPref = data.agentPref;
+  if (data.thColours && typeof data.thColours === 'object') for (const [n, i] of Object.entries(data.thColours)) if (TH_HUES[i] !== undefined) thSlot.set(n, i);
+  seen = { ...(data.seen || {}), ...seen };
+  more = data.more || 0;
+  const incoming = [...(data.rows || []).map((a) => unpackRow(a, data.dict || [])), ...(data.tasks || [])];
+  for (const o of incoming) {
+    const l = o.l || o.r; const c = tasks.get(l);
+    if (c && (c.at || 0) >= (o.at || 0)) { keepUnsent(c, o); continue; }
+    const t = { st: 'todo', rk: 0, at: 0, ...o, l };
+    if (c) keepUnsent(t, c);
+    settleVersion(t); tasks.set(l, t);
+  }
+  for (const [l, b] of data.bodies || []) if (!bodies.has(l)) bodies.set(l, b);
+  for (const [l, tr] of data.threads || []) if (!threads.has(l)) threads.set(l, tr);
+  for (const c of data.outbox || []) if (!outbox.some((x) => x.l === c.l)) outbox.push(c);
+  if (data.sel && tasks.has(data.sel)) sel = data.sel;
+}
+// Unsent work is never dropped because another copy is newer: each unsent field travels with its value.
+function keepUnsent(into, from) {
+  for (const [f, ver] of Object.entries(from.dirty || {})) {
+    if (into.dirty && f in into.dirty) continue;
+    into.dirty = into.dirty || {}; into.dirty[f] = ver; if (f in from) into[f] = from[f];
+    if (f === 'desc' && from.sm !== undefined) into.sm = from.sm;
+  }
+  if (from.p && !into.p) into.p = from.p;
+  for (const k of ['ck', 'landed', 'made', 'r']) if (from[k] && !into[k]) into[k] = from[k];
+  settleVersion(into);
+}
+// A card's version is always above every version it has marked or sent, so new edits are never taken as already sent.
+function settleVersion(t) { t.v = Math.max(t.v || 0, ...Object.values(t.dirty || {}), (t.p && t.p.ver) || 0); }
+function remember(map, l, v) { map.delete(l); map.set(l, v); while (map.size > MAX_OPEN_CACHE) map.delete(map.keys().next().value); }
+
+// ---------- drawing ----------
+const boardEl = $('board');
+let frame = 0;
+function renderSoon() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); }
+let flashL = null, showAllDone = false, filterTh = '';
+// An agent's mark: Claude Code and Codex have their own; any other agent gets its initials.
+const kindOf = (name) => { const n = String(name || ''); return /claude/i.test(n) ? 'claude' : /codex|openai|gpt/i.test(n) ? 'codex' : 'other'; };
+const GLYPH = {
+  claude: '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"><path d="M8 2.2v11.6M3 5.1l10 5.8M3 10.9l10-5.8"/></svg>',
+  codex: '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 4.6 6.6 8l-3.4 3.4M8.6 11.6h4.4"/></svg>',
+};
+function markHtml(name, opts = {}) {
+  if (opts.wait) return '<span class="mk wait"></span>';
+  const k = opts.you ? 'you' : kindOf(name);
+  return '<span class="mk ' + k + '" title="' + esc(name || '') + '">' + (GLYPH[k] || esc(initials(name || 'Agent'))) + '</span>';
+}
+const I = {
+  doc: '<svg width="14" height="16" viewBox="0 0 14 16" fill="none"><path d="M3 4.5h8M3 7.5h8M3 10.5h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  pr: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="12.2" r="1.6"/><path d="M4.5 5.4v5.2M11.5 10.6V7.2c0-1.3-.9-2.2-2.2-2.2H7.4"/><path d="m8.6 3.6-1.4 1.4 1.4 1.4"/></svg>',
+  fig: '<svg width="18" height="14" viewBox="0 0 26 18"><rect x="1" y="2" width="7" height="14" rx="1.5" fill="#c8f24b"/><rect x="9.5" y="2" width="7" height="14" rx="1.5" fill="#b8a6f5"/><rect x="18" y="2" width="7" height="14" rx="1.5" fill="#ffcfa4"/></svg>',
+  open: '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 2.5h5.5V8M9.5 2.5 3 9"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" fill="currentColor" opacity=".16"/><path d="m4.4 7.2 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const isUrl = (u) => /^https?:\/\//i.test(u || '');
+function linkAttrs(url) {
+  const m = /^https?:\/\/(?:app\.withnative\.ai|n8v\.to)\/(?:workbench\/records\/)?([0-9a-f]{7}[0-9a-f-]*)\/?$/i.exec(url);
+  const attrs = m && kit && kit.recordLink ? kit.recordLink(m[1].toLowerCase()) : kit && kit.externalLink ? kit.externalLink(url) : { 'data-native-external-url': url };
+  return Object.entries(attrs).map(([k, v]) => ' ' + k + '="' + esc(v) + '"').join('') + ' href="' + esc(url) + '" target="_blank" rel="noopener"';
+}
+// What came back, by the kind of link: a document, a pull request, design options, or anything else.
+function workOf(url, title, meta) {
+  const host = hostOf(url); let path = ''; try { path = new URL(url).pathname; } catch {}
+  const pr = /github\.com|gitlab\.com/.test(host) && /\/pull\/(\d+)|\/merge_requests\/(\d+)/.exec(path);
+  if (pr) {
+    const n = pr[1] || pr[2], d = /\+(\d+)\s*[−-]\s*(\d+)/.exec(meta || '');
+    const st = String(meta || '').replace(/\+\d+\s*[−-]\s*\d+\s*·?\s*/, '').trim();
+    return { kind: 'pr', n, title: title || 'Pull request #' + n, add: d ? +d[1] : null, del: d ? +d[2] : null, st, repo: path.split('/').slice(1, 3).join('/'), url, meta: 'Pull request #' + n + (d ? ' · +' + d[1] + ' −' + d[2] : '') + (st ? ' · ' + st : '') };
+  }
+  if (/figma\.com/.test(host)) return { kind: 'fig', title: title || 'Design', meta: meta || 'Figma', url };
+  if (/docs\.google\.com|notion\.so|dropbox\.com\/paper|quip\.com|docs\./.test(host) || /\.(md|pdf|docx?)$/i.test(path)) return { kind: 'doc', title: title || 'Document', meta: meta || (/docs\.google/.test(host) ? 'Google Doc' : host), url };
+  return { kind: 'link', title: title || host, meta: meta || host, url };
+}
+const kindIcon = (w) => (w.kind === 'pr' ? '<span class="ki pr">' + I.pr + '</span>' : w.kind === 'fig' ? '<span class="ki fig">' + I.fig + '</span>' : w.kind === 'doc' ? '<span class="ki">' + I.doc + '</span>' : '<span class="ki">' + I.open + '</span>');
+// Choices the agent left for you (tb_options, separated by |): one row each, A, B, C, with a Pick button.
+const optsOf = (t) => String(t.op || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 6);
+// A card whose agent has asked you to pick, with no answer yet, needs you even while the agent carries on working.
+const colOf = (t) => (t.st === 'agent' && t.ag && !t.pk && optsOf(t).length > 1 ? 'you' : t.st);
+function choiceHtml(t, live) {
+  return '<div class="opts">' + optsOf(t).map((x, i) => {
+    const L = String.fromCharCode(65 + i), name = 'Option ' + L, picked = !live && t.pk === L;
+    return '<div class="opt' + (picked ? ' picked' : t.pk && !live ? ' other' : '') + '"><span class="ol">' + L + ' ·</span><span class="ot">' + esc(x) + '</span>'
+      + (live ? '<button type="button" class="go" data-pick="' + name + '" data-k="' + L + '" data-txt="' + esc(x) + '" data-l="' + esc(t.l) + '" aria-label="Pick ' + L + ': ' + esc(x) + '">Pick</button>' : '')
+      + (picked ? '<span class="pkd">' + I.check + 'Picked</span>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+function attHtml(t) { const w = workOf(t.lk, t.lt, t.lm); return '<a class="att"' + linkAttrs(w.url) + '>' + kindIcon(w) + '<span class="ab"><b>' + esc(w.title) + '</b><span>' + esc(w.meta) + '</span></span></a>'; }
+const planOf = (t) => String(t.pl || '').split('|').map((x) => x.trim()).filter(Boolean);
+function stepOf(t) { const plan = planOf(t), n = Math.min(Math.max(parseInt(t.sn, 10) || 0, 0), Math.max(plan.length - 1, 0)); return { plan, n, now: plan[n] || '' }; }
+const segs = (m, n) => '<div class="segs" role="img" aria-label="Step ' + (n + 1) + ' of ' + m + '">' + Array.from({ length: m }, (_, i) => '<i' + (i < n ? ' class="d"' : i === n ? ' class="n"' : '') + '></i>').join('') + '</div>';
+function workStrip(t) {
+  if (!t.ag) return '<div class="c-agent wait">' + markHtml('', { wait: true }) + '<span>Waiting for ' + esc(t.fo || 'an agent') + ' to pick it up</span></div>';
+  const tr = trouble.get(t.l);
+  if (tr) return '<div class="c-agent stop"><div class="wl">' + markHtml(t.ag) + '<b>' + esc(t.ag + (tr.kind === 'blocked' ? ' needs you in its chat' : ' stopped')) + '</b></div><span class="stp">' + esc(tr.text) + '</span></div>';
+  const { plan, n, now } = stepOf(t);
+  const bar = plan.length ? segs(plan.length, n) : '<div class="bar ind"><i></i></div>';
+  return '<div class="c-agent"><div class="wl">' + markHtml(t.ag) + '<b>' + esc(plan.length ? t.ag : t.ag + ' is on it') + '</b></div>' + (now ? '<span class="stp">' + (plan.length > 1 ? '<em>Step ' + (n + 1) + ' of ' + plan.length + ':</em> ' : '') + esc(now) + '</span>' : '') + bar + '</div>';
+}
+function cardHtml(t) {
+  const dl = dueLabel(t.due), open = t.st !== 'done', day = (t.due || '').slice(0, 10);
+  const dueCls = open && day && day < today() ? ' late' : open && day === today() ? ' today' : '';
+  const cls = 'card st-' + colOf(t) + (t.l === sel ? ' sel' : '') + (t.l === flashL ? ' back' : '');
+  const head = '<div class="' + cls + '" role="button" tabindex="0" draggable="true" data-l="' + esc(t.l) + '">';
+  if (t.st === 'done') {
+    return head + '<div class="c-title">' + I.check + '<span>' + (esc(t.t) || 'Untitled') + '</span></div>'
+      + (t.nt ? '<div class="c-done">' + (t.ag ? markHtml(t.ag) : '') + '<span>' + esc(t.nt) + '</span></div>' : '') + '</div>';
+  }
+  let top = '', extra = '';
+  const label = activity(t);
+  if (label) extra = '<div class="c-agent wait" role="status"><span>' + esc(label) + '</span></div>';
+  else if (t.st === 'agent') extra = workStrip(t);
+  if (colOf(t) === 'you') {
+    const fresh = t.na && (!seen[t.l] || seen[t.l] < t.na);
+    // Every card that needs you: who, what they said, then the work as a file row, or the choices to pick from.
+    if (t.nt) extra += '<div class="c-note">' + (t.ag ? markHtml(t.ag) : '') + '<span>' + (t.ag ? '<b>' + esc(t.ag) + (fresh ? '<span class="new">New</span>' : '') + '</b> ' : '') + esc(t.nt) + (fresh && !t.ag ? '<span class="new">New</span>' : '') + '</span></div>';
+    if (optsOf(t).length > 1) extra += choiceHtml(t, true); else if (isUrl(t.lk)) extra += attHtml(t);
+  }
+  return head
+    + (t.st === 'todo' ? '<button type="button" class="handoff" data-hand="' + esc(t.l) + '">Hand to agent</button>' : '')
+    + top + '<div class="c-title">' + (esc(t.t) || '<span style="color:var(--ink3)">Untitled</span>') + '</div>'
+    + ((t.th || dl) ? '<div class="c-meta">' + (t.th ? '<span class="tag" style="--h:' + hue(t.th) + '">' + esc(t.th) + '</span>' : '') + (dl ? '<span class="due' + dueCls + '">' + esc(dl) + '</span>' : '') + '</div>' : '')
+    + extra + '</div>';
+}
+// Cards glide to where they now belong, so a move between columns is never a jump (FLIP: measure, redraw, play back).
+// A card already on its way keeps its path and timing when the board is redrawn mid-move.
+let lastLook = null;
+const flights = new Map();
+function cardRects() { const m = new Map(); for (const c of boardEl.querySelectorAll('.card[data-l]')) m.set(c.dataset.l, { r: c.getBoundingClientRect(), col: c.closest('.col').dataset.col }); return m; }
+function glide(from) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !boardEl.animate) return;
+  // While cards move they are drawn in full (no content-visibility skipping), so they measure at their true size,
+  // and the lists don't clip a card on its way from one column to another.
+  boardEl.classList.add('moving');
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, ms = window.__tbMoveMs || 420, now = performance.now();
+  for (const c of boardEl.querySelectorAll('.card[data-l]')) {
+    const l = c.dataset.l, r = c.getBoundingClientRect(), o = from.get(l), col = c.closest('.col').dataset.col; let f = flights.get(l);
+    if (f && now - f.t0 >= f.ms) { flights.delete(l); f = null; }
+    if (!f) { if (!o || (Math.abs(o.r.left - r.left) < 1 && Math.abs(o.r.top - r.top) < 1)) continue; f = { x: o.r.left, y: o.r.top, t0: now, ms, across: o.col !== col }; flights.set(l, f); }
+    const a = c.animate([{ transform: 'translate(' + (f.x - r.left) / z + 'px,' + (f.y - r.top) / z + 'px)' }, { transform: 'none' }], { duration: f.ms, easing: 'cubic-bezier(.45,0,.2,1)' });
+    // The card changing column lifts (raised shadow) and passes over the others; cards making room just slide.
+    a.currentTime = now - f.t0; c.style.zIndex = f.across ? '4' : '2'; if (f.across) c.classList.add('flying');
+    a.onfinish = () => { c.style.zIndex = ''; c.classList.remove('flying'); if (flights.get(l) === f) flights.delete(l); if (!flights.size) boardEl.classList.remove('moving'); };
+  }
+  if (!flights.size) boardEl.classList.remove('moving');
+}
+const EMPTY = { todo: 'Nothing to do. Nice.', agent: 'Hand a card to an agent and it waits here while they work.', you: 'Agents put finished work here for you to check.', done: 'Nothing done yet.' };
+function render() {
+  document.documentElement.dataset.look = look;
+  if (sessions) watchAgents();
+  for (const b of document.querySelectorAll('.looks button')) b.setAttribute('aria-pressed', String(b.dataset.look === look));
+  const by = { todo: [], agent: [], you: [], done: [] };
+  const themes = new Map(), agents = new Map();
+  let all = 0;
+  for (const t of tasks.values()) {
+    if (t.x) continue; all += 1;
+    if (t.th) themes.set(t.th, (themes.get(t.th) || 0) + 1);
+    if (t.ag) { const a = agents.get(t.ag) || { on: null, working: 0, back: 0, last: 0 }; if (t.st === 'agent') { a.working += 1; if (!a.on) a.on = t; } if (t.st === 'you') a.back += 1; a.last = Math.max(a.last, t.at || 0); agents.set(t.ag, a); }
+    if (filterTh && t.th !== filterTh) continue;
+    (by[colOf(t)] || by.todo).push(t);
+  }
+  if (filterTh && !themes.has(filterTh)) filterTh = '';
+  shareHues([...themes.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([n]) => n));
+  let h = '', shownN = 0;
+  for (const c of COLS) {
+    const list = by[c.k];
+    if (c.k === 'done') list.sort((a, b) => (b.na || b.at) - (a.na || a.at)); else list.sort(byRank);
+    const shown = c.k === 'done' && !showAllDone ? list.slice(0, SHOW_DONE) : list;
+    shownN += list.length;
+    h += '<section class="col" data-col="' + c.k + '"><div class="colh"><span class="pill ' + c.k + '"><i></i>' + c.n + '</span><span class="n">' + list.length + '</span>'
+      + (c.k === 'todo' ? '<button type="button" class="add" data-add="todo" aria-label="Add a task">+</button>' : '') + '</div><div class="list">'
+      + (shown.length ? shown.map((t) => cardHtml(t)).join('') : '<div class="empty">' + EMPTY[c.k] + '</div>')
+      + (shown.length < list.length ? '<button type="button" class="more" data-more="1">Show ' + (list.length - shown.length) + ' more</button>' : '')
+      + (c.k === 'done' && more ? '<div class="empty">' + more + ' more load from Native</div>' : '')
+      + '</div></section>';
+  }
+  if (h !== boardEl.__h) { const from = lastLook === look ? cardRects() : null; boardEl.innerHTML = h; boardEl.__h = h; if (from) glide(from); }
+  lastLook = look;
+  $('view').textContent = filterTh || 'All tasks';
+  $('cnt').textContent = shownN === 1 ? '1 task' : shownN + ' tasks';
+  drawSide(all, themes, agents, by);
+  flashL = null;
+  if (sel) drawPanel(false);
+}
+let sideKey = '';
+function drawSide(all, themes, agents, by) {
+  const th = [...themes.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8);
+  const ags = [...agents.entries()].sort((a, b) => (b[1].working - a[1].working) || (b[1].back - a[1].back) || (a[0] < b[0] ? -1 : 1)).slice(0, 5);
+  const waiting = by.agent.filter((t) => !t.ag).length;
+  const key = all + '|' + filterTh + '|' + JSON.stringify(th) + '|' + ags.map(([n, a]) => n + a.working + '/' + a.back + (a.on ? stepOf(a.on).now + a.on.t : '')).join(',') + '|' + waiting;
+  if (key === sideKey) return; sideKey = key;
+  $('nav').innerHTML = '<button type="button" data-th=""' + (filterTh ? '' : ' aria-current="true"') + '><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2" width="3" height="10" rx="1"/><rect x="5.5" y="2" width="3" height="7" rx="1"/><rect x="9.5" y="2" width="3" height="4.5" rx="1"/></svg><span class="lbl">All tasks</span><span class="n">' + all + '</span></button>';
+  $('themesNav').innerHTML = (th.length ? '<div class="sh">Themes</div>' : '')
+    + th.map(([n, c]) => '<button type="button" data-th="' + esc(n) + '"' + (filterTh === n ? ' aria-current="true"' : '') + '><span class="sw" style="--h:' + hue(n) + '"></span><span class="lbl">' + esc(n) + '</span><span class="n">' + c + '</span></button>').join('');
+  $('agN').textContent = ags.length ? String(ags.length) : '';
+  $('agents').innerHTML = ags.map(([n, a]) => {
+    const doing = a.on ? (stepOf(a.on).now || a.on.t || 'Working') : '';
+    const lines = (a.back ? '<span class="back">' + a.back + ' for you to check</span>' : '') + (a.working ? '<span class="on"><em>Working: ' + esc(doing) + (a.working > 1 ? ' (+' + (a.working - 1) + ')' : '') + '</em></span>' : '');
+    return '<div class="ag">' + markHtml(n).replace('class="mk ', 'style="--s:34px" class="mk ') + '<div class="ai"><b>' + esc(n) + '</b>' + (lines || '<span>Idle</span>') + '</div></div>';
+  }).join('')
+    + (waiting ? '<div class="ag"><span class="gr">' + waiting + '</span><div class="ai"><b>Up for grabs</b><span>' + (waiting === 1 ? '1 card waits' : waiting + ' cards wait') + ' for an agent</span></div></div>' : '')
+    + (ags.length || waiting ? '' : '<div class="ag-hint">Hand a card off and any agent connected to Native can pick it up: Claude Code, Codex or your own.</div>');
+}
+
+// ---------- the card panel ----------
+const measure = document.createElement('canvas').getContext('2d');
+function fitSelect(el) {
+  const cs = getComputedStyle(el), o = el.options[el.selectedIndex];
+  measure.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+  el.style.width = Math.ceil(measure.measureText(o ? o.text : '').width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2) + 'px';
+}
+const pTitle = $('pTitle'), pStatus = $('pStatus'), pDue = $('pDue'), pTheme = $('pTheme'), pDesc = $('pDesc'), pThread = $('pThread'), pComment = $('pComment');
+pStatus.innerHTML = COLS.map((c) => '<option value="' + c.k + '">' + c.n + '</option>').join('');
+// Too narrow for sidebar, three columns and the panel together: the sidebar steps aside while a card is open.
+function fit() { const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; document.body.classList.toggle('tight', document.documentElement.clientWidth / z < 1400); }
+addEventListener('resize', fit);
+function openCard(l) {
+  fit();
+  const t = task(l); if (!t) return;
+  sel = l; seen[l] = Date.now();
+  document.body.classList.add('open'); $('panel').setAttribute('aria-hidden', 'false');
+  drawPanel(true); wantCard(t); persistSoon(); renderSoon();
+}
+function closeCard() {
+  closePicker(); sel = null; document.body.classList.remove('open'); $('panel').setAttribute('aria-hidden', 'true');
+  wantCard(null); persistSoon(); renderSoon();
+}
+// Comment text: markdown links become attachment cards (the work, by kind); bare links stay links.
+// shown: the work already previewed above the thread; it is named as a plain link, not a second card.
+// Comments read like a colleague's update: a line or two, then cards for what they made (records, docs, pull requests).
+// An agent's long reply is shown short (its first sentences and the cards); "Show full update" opens the rest, and the
+// whole conversation is in Open in chat. Markdown is drawn: **bold**, *italic*, `code`, bullet lists and paragraphs.
+// shown: the work already previewed above the thread; it is linked in the text, not given a second card.
+const MD_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)(?:\s*\([0-9a-f]{7}\))?/g;
+const BARE_URL = /(^|[\s(])(https?:\/\/[^\s<)"\]]+)/g;
+const SOLO = /^(?:[-*•]\s+)?\u0001(\d+)\u0002[.,;]?$/; // a line that is only a link
+function commentParts(body) {
+  const links = [], seen = new Set();
+  const add = (txt, url) => { url = url.replace(/[.,;:]+$/, ''); if (!seen.has(url)) { seen.add(url); links.push({ txt, url }); } return links.findIndex((x) => x.url === url); };
+  // Links become placeholders, so escaping and markdown can't break them.
+  const text = String(body || '').replace(MD_LINK, (m, txt, url) => '\u0001' + add(txt, url) + '\u0002')
+    .replace(BARE_URL, (m, pre, url) => pre + '\u0001' + add('', url) + '\u0002');
+  return { text, links };
+}
+const plainOf = (text, links) => text.replace(/\u0001(\d+)\u0002/g, (m, i) => links[+i].txt || hostOf(links[+i].url))
+  .replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`([^`\n]+)`/g, '$1').replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|[.,;:!?)]|$)/g, '$1$2');
+// The update in a sentence or two: the first paragraph that isn't a heading or a list, cut after two sentences.
+function updateOf(body) {
+  const { text, links } = commentParts(body);
+  const paras = plainOf(text, links).split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x && !/^(#|[-*•] |\d+\. )/.test(x));
+  const first = (paras[0] || '').replace(/\s*\n\s*/g, ' ');
+  const sents = first.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [first];
+  let out = sents.slice(0, 2).join('').trim();
+  if (out.length > 260) out = out.slice(0, 257).replace(/\s+\S*$/, '') + '…';
+  const rest = text.split('\n').filter((x) => !SOLO.test(x.trim()) && x.trim() !== 'The full reply is in its chat.').join('\n');
+  return { text: out, links, long: plainOf(rest, links).trim().length > out.length + 40 };
+}
+function inlineMd(s) { // s is escaped
+  return s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=\s|[.,;:!?)]|$)/g, '$1<i>$2</i>');
+}
+function mdHtml(text, links) {
+  const linkA = (i) => { const l = links[+i]; return '<a' + linkAttrs(l.url) + '>' + esc(l.txt || l.url.replace(/^https?:\/\//, '').slice(0, 48)) + '</a>'; };
+  // Lines next to each other make one paragraph; a blank line starts the next; "- " lines make a list.
+  const out = []; let para = [], list = [];
+  const flush = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); if (list.length) out.push('<ul>' + list.join('') + '</ul>'); para = []; list = []; };
+  for (const raw of esc(text).split('\n')) {
+    const solo = SOLO.exec(raw.trim());
+    if (solo && cardable(links[+solo[1]])) { flush(); out.push('<div class="atts">' + linkCardHtml(links[+solo[1]]) + '</div>'); continue; }
+    const line = inlineMd(raw.trim()).replace(/\u0001(\d+)\u0002/g, (m, i) => linkA(i)).replace(/^#{1,6}\s+(.*)$/, '<b>$1</b>');
+    const li = /^(?:[-*•]|\d+\.)\s+(.*)$/.exec(line);
+    if (!line) flush();
+    else if (li) { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } list.push('<li>' + li[1] + '</li>'); }
+    else { if (list.length) { out.push('<ul>' + list.join('') + '</ul>'); list = []; } para.push(line); }
+  }
+  flush();
+  return out.join('').split('</div><div class="atts">').join(''); // cards on consecutive lines make one list
+}
+// Named links, and bare links to a pull request, design or document: the things the agent made or used.
+const cardable = (l) => !!l && (!!l.txt || workOf(l.url).kind !== 'link');
+function linkCardHtml(l) {
+  const w = workOf(l.url, l.txt);
+  return '<a class="lk"' + linkAttrs(w.url) + '>' + kindIcon(w) + '<span class="ab"><b>' + esc(w.title) + '</b><span>' + esc(w.kind === 'pr' ? (l.txt ? w.meta : w.repo) : w.kind === 'doc' ? w.meta : hostOf(w.url)) + '</span></span></a>';
+}
+function cardsHtml(links, shown, skip) {
+  const cards = links.filter((l, i) => l.url !== shown && cardable(l) && !(skip && skip.has(i))).map(linkCardHtml);
+  return cards.length ? '<div class="atts">' + cards.join('') + '</div>' : '';
+}
+const fullCm = new Set(); // agent comments opened in full
+function commentHtml(c, shown, you) {
+  const { text, links } = commentParts(c.body);
+  if (!you && !fullCm.has(c.id)) {
+    const sm = updateOf(c.body);
+    if (sm.long) return '<div class="txt"><p>' + inlineMd(esc(sm.text)) + '</p></div>' + cardsHtml(links, shown) + '<button type="button" class="full" data-full="' + esc(c.id) + '">Show full update</button>';
+  }
+  if (you) return '<div class="txt">' + mdHtml(text, links) + '</div>';
+  const solo = new Set(text.split('\n').map((x) => SOLO.exec(x.trim())).filter(Boolean).map((x) => +x[1]));
+  return '<div class="txt">' + mdHtml(text, links) + '</div>' + (fullCm.has(c.id) ? '' : cardsHtml(links, shown, solo));
+}
+// conv: the card already has a conversation; then, unless the agent has a plan to show, its thread says who has it.
+// While it waits: Start an agent (Native Desktop) and Copy instructions (anywhere). An agent that stopped says why.
+function workHtml(t, conv) {
+  const label = activity(t);
+  if (label) return '<div class="p-work wait" role="status"><span>' + esc(label) + '</span></div>';
+  if (t.st !== 'agent') return '';
+  const tr = t.ag && trouble.get(t.l);
+  if (tr) return '<div class="p-work stop"><div class="hr">' + markHtml(t.ag) + '<div class="hl"><b>' + esc(t.ag + (tr.kind === 'blocked' ? ' needs you in its chat' : ' stopped')) + '</b><span>' + esc(tr.text) + '</span></div></div><div class="wacts">'
+    + (tr.kind !== 'blocked' && sessionsReady() ? '<button type="button" class="btn" data-retry>Try again</button>' : '') + '</div></div>';
+  // A card waiting for its first chat can still start one from a click.
+  if (conv && !planOf(t).length && (t.ag || !sessionsReady())) return '';
+  if (!t.ag) return '<div class="p-work wait"><div class="hr">' + markHtml('', { wait: true }) + '<div class="hl"><b>Waiting for ' + esc(t.fo || 'an agent') + '</b><span>'
+    + (t.fo ? 'Handed over ' + esc(t.ho ? ago(Date.parse(t.ho) || Date.now()) : 'just now') + '. ' : '')
+    + (sessionsReady() ? 'No agent has started on it yet.' : 'No agent has started on it yet. Copy the instructions into Claude Code, Codex or any agent with Native’s tools. In Native Desktop, Hand to agent starts one for you.')
+    + '</span></div></div><div class="wacts">' + (sessionsReady() ? '<button type="button" class="btn" data-retry>Start ' + esc(t.fo || 'an agent') + '</button>' : '') + '<button type="button" class="btn ghost" data-copy>Copy instructions</button></div></div>';
+  const { plan, n, now } = stepOf(t);
+  const bar = plan.length ? segs(plan.length, n) : '<div class="bar ind"><i></i></div>';
+  return '<div class="p-work"><div class="hr">' + markHtml(t.ag) + '<div class="hl"><b>' + esc(t.ag) + ' is on it</b><span>' + esc(now || (t.ho ? 'Picked it up ' + ago(Date.parse(t.ho) || Date.now()) : 'Picked it up')) + '</span></div></div>' + bar
+    + (plan.length > 1 ? '<ol class="steps">' + plan.map((x, i) => i < n ? '<li>' + I.check.replace('opacity=".16"', 'opacity="0"') + esc(x) + '</li>' : i === n ? '<li class="now"><i></i>' + esc(x) + '</li>' : '<li class="next"><i></i>' + esc(x) + '</li>').join('') + '</ol>' : '') + '</div>';
+}
+function delivHtml(t) {
+  if (t.st === 'agent' && t.pk && optsOf(t).length > 1) return '<div class="sec">You picked</div><div class="big pk">' + choiceHtml(t, false) + '</div>';
+  const ch = optsOf(t).length > 1 && (colOf(t) === 'you' || t.st === 'done');
+  if (!ch && (!isUrl(t.lk) || (t.st !== 'you' && t.st !== 'done'))) return '';
+  const live = ch && colOf(t) === 'you';
+  const file = isUrl(t.lk) ? (() => { const w = workOf(t.lk, t.lt, t.lm); return '<a class="big"' + linkAttrs(w.url) + '><div class="ft">' + kindIcon(w) + '<span class="ab"><b>' + esc(w.title) + '</b><span>' + esc(w.meta) + '</span></span><span class="open">Open ' + I.open + '</span></div></a>'; })() : '';
+  // Choices that need you: pick one, and the agent hears it in the thread.
+  return '<div class="sec">' + (live ? esc(t.ag || 'The agent') + ' needs you to pick one' : 'What ' + esc(t.ag || 'the agent') + ' brought back') + '</div>'
+    + (ch ? '<div class="big pk">' + choiceHtml(t, live) + '</div>' : '') + file;
+}
+function drawPanel(full) {
+  const t = task(sel); if (!t) return closeCard();
+  const active = document.activeElement;
+  if (full || active !== pTitle) { pTitle.value = t.t || ''; fitTitle(); }
+  if (full || active !== pStatus) pStatus.value = t.st;
+  if (full || active !== pDue) pDue.value = (t.due || '').slice(0, 10);
+  const dd = /^\d{4}-\d{2}-\d{2}/.test(t.due || '') ? new Date(t.due.slice(0, 10) + 'T12:00:00') : null;
+  $('pDueText').textContent = dd ? dd.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : 'No due date';
+  pStatus.dataset.st = t.st;
+  fitSelect(pStatus);
+  if (full || active !== pTheme) pTheme.value = t.th || '';
+  pTheme.style.setProperty('--h', t.th ? hue(t.th) : 0);
+  $('pPath').textContent = FOLDER_NAME + ' › ' + COL_OF[colOf(t)].n;
+  // The agent that has the card, or the one it was handed to while it waits for it.
+  const agN = t.ag || (t.st === 'agent' ? t.fo : '');
+  $('pAg').innerHTML = agN ? markHtml(agN) + esc(agN) : ''; $('pAg').hidden = $('pAgL').hidden = !agN;
+  const b = bodies.get(t.l);
+  if (full || active !== pDesc) {
+    pDesc.value = t.desc !== undefined ? t.desc : (b ? b.md : '');
+    pDesc.placeholder = b || !t.r || t.desc !== undefined ? 'What needs doing? Your agent reads this.' : 'Loading the description…';
+  }
+  $('pDescL').hidden = pDesc.hidden = !pDesc.value && t.st !== 'todo' && active !== pDesc;
+  fitDesc();
+  const ro = b && b.blen > 60000;
+  pDesc.readOnly = !!ro || (!b && !!t.r && t.desc === undefined) || (!copyRead && !!t.r);
+  pTitle.readOnly = !copyRead && !!t.r;
+  $('pDescNote').hidden = !ro; $('pDescNote').textContent = ro ? 'This description is too long to edit here. Open it in Native to change it.' : '';
+  const hand = $('pHand');
+  hand.textContent = t.st === 'agent' ? (t.ag ? t.ag + ' is on it' : 'Waiting for an agent') : (t.st === 'todo' ? 'Hand to agent' : 'Hand back to agent');
+  hand.disabled = t.st === 'agent'; hand.hidden = t.st === 'agent';
+  $('pStop').hidden = t.st !== 'agent'; $('pStop').textContent = t.ag ? 'Stop' : 'Take back';
+  drawLaunch(t);
+  hand.className = 'btn' + (t.st === 'you' || t.st === 'done' ? ' ghost' : '');
+  $('pDone').hidden = t.st !== 'you' || (isUrl(t.lk) && workOf(t.lk).kind === 'fig');
+  $('pChat').disabled = !chatTarget(t); $('pChat').hidden = !chatTarget(t); // shown once an agent has a chat for this card
+  $('pChat').title = chatTarget(t) ? 'Open the conversation the agent had about this card' : 'Appears once an agent has worked on this card';
+  const items = [...(threads.get(t.l) || [])];
+  for (const c of outbox) if (c.tl === t.l && !items.some((x) => x.lid === c.l)) items.push({ id: c.l, body: c.body, at: c.at, by: c.by || 'You', pending: true });
+  items.sort((a, b2) => b2.at - a.at); // latest comment first
+  const conv = items.length > 0, tr = trouble.get(t.l);
+  const mk = Math.floor(Date.now() / 20000); // "3 min ago" moves on: the clock tick below redraws when this changes
+  drawChatTools(t); const wk = activity(t) + '|' +  t.st + '|' + t.ag + '|' + t.fo + '|' + t.pl + '|' + t.sn + '|' + t.ho + '|' + conv + '|' + sessionsReady() + '|' + (tr ? tr.kind + tr.text : '') + '|' + mk;
+  if ($('pWork').dataset.k !== wk || full) { $('pWork').dataset.k = wk; $('pWork').innerHTML = workHtml(t, conv); }
+  const dk = t.st + '|' + t.ag + '|' + t.lk + '|' + t.lt + '|' + t.lm + '|' + t.op + '|' + t.pk;
+  if ($('pDeliv').dataset.k !== dk || full) { $('pDeliv').dataset.k = dk; $('pDeliv').innerHTML = delivHtml(t); }
+  const shown = isUrl(t.lk) && (t.st === 'you' || t.st === 'done') ? t.lk : '';
+  const sig = activity(t) + '|' +  items.map((c) => c.id + (c.pending ? 'p' : '') + (fullCm.has(c.id) ? 'f' : '')).join('|') + '|' + t.st + t.ag + t.fo + shown + '|' + mk;
+  if (pThread.dataset.sig !== sig || full) {
+    const count = items.length + (t.st === 'agent' && items.length ? 1 : 0);
+    const grew = !full && pThread.dataset.l === t.l && count > (+pThread.dataset.n || 0);
+    const pb = $('pBody'), atTop = (() => { const e = pThread.firstElementChild; return !e || e.getBoundingClientRect().bottom > pb.getBoundingClientRect().top; })();
+    pThread.dataset.sig = sig; pThread.dataset.l = t.l; pThread.dataset.n = count;
+    // While an agent has the card again after a reply, the thread says so at the top: waiting for it, then working.
+    const working = activity(t) || t.st !== 'agent' || !items.length ? ''
+      : t.ag ? '<div class="empty evt working">' + markHtml(t.ag) + '<span><b>' + esc(t.ag) + '</b> is working…</span></div>'
+      : '<div class="empty evt working">' + markHtml('', { wait: true }) + '<span>Waiting for <b>' + esc(t.fo || 'an agent') + '</b> to pick it up</span></div>';
+    pThread.innerHTML = items.length ? items.map((c) => {
+      const who = c.by || 'Agent', you = /^you$/i.test(who);
+      return '<div class="cm' + (c.pending ? ' pending' : '') + '">' + markHtml(who, { you }) + '<div><div class="who">' + esc(who) + '<span class="when">' + ago(c.at) + '</span></div>' + commentHtml(c, shown, you) + '</div></div>';
+    }).join('') : t.st === 'agent' && t.ag ? '<div class="empty evt">' + markHtml(t.ag) + '<span><b>' + esc(t.ag) + '</b> picked this up' + (t.ho ? ' · ' + esc(ago(Date.parse(t.ho) || Date.now())) : '') + '. It replies here when it’s done.</span></div>'
+      : '<div class="empty">' + (t.r && !threads.has(t.l) ? 'Loading the thread…' : 'No comments yet. When an agent finishes, it replies here with what it did and a link.') + '</div>';
+    if (working && items.length) pThread.insertAdjacentHTML('afterbegin', working);
+    // A new message (yours or the agent's) is brought into view at the top of the thread, unless you had scrolled away from it.
+    // It waits a moment first: an agent comments and then updates the card, and the card often gets shorter in between.
+    if (grew && atTop) setTimeout(() => {
+      const e = pThread.firstElementChild; if (!e || !sel) return;
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const er = e.getBoundingClientRect(), pr = pb.getBoundingClientRect();
+      const above = (er.top - pr.top) / z - 28, over = (er.bottom - pr.bottom) / z + 28;
+      const by = above < 0 ? above : over > 0 ? Math.min(over, above) : 0;
+      if (by) pb.scrollTo({ top: pb.scrollTop + by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }, 300);
+  }
+}
+function fitTitle() { pTitle.style.height = 'auto'; pTitle.style.height = pTitle.scrollHeight + 'px'; }
+
+// ---------- changes you make ----------
+function setFields(t, vals) {
+  const changed = Object.keys(vals).filter((k) => t[k] !== vals[k]);
+  if (!changed.length) return;
+  const prev = assignment(t);
+  Object.assign(t, vals);
+  if (prev !== assignment(t)) {
+    delete t.delivery; delete t.restedAt;
+    if (changed.includes('ho')) { delete t.directUser; delete t.turnKey; }
+  }
+  touch(t, changed);
+  persistSoon(); scheduleSync(); renderSoon();
+}
+function newTask(st = 'todo') {
+  const t = { l: newId(), r: null, t: '', st, rk: rankFor(st), at: Date.now(), desc: '' };
+  tasks.set(t.l, t); touch(t, ['t', 'st', 'rk']);
+  render(); openCard(t.l); pTitle.focus();
+}
+// Hand to agent. Called straight from a click (the agent picker, a drop, or the status menu), because Native Desktop
+// starts or messages an agent session only from a person's gesture. Desktop shows its own confirmation, so the board
+// adds no dialog of its own: the picker says which agent, and the card's "Starts" line which model and folder.
+// who: the agent picked (tb_for); '' for Any agent; undefined when nobody was picked (a drop or the status menu).
+//  - Back to the agent that already has a live session on this card: say so in that session; it carries on.
+//  - Native Desktop offers agent sessions and an agent (or none) was picked: start it now; the card moves once it starts.
+//  - Any agent, or anywhere else: the card waits in With an agent for that agent, and its instructions can be copied.
+function handOff(l, who, said) {
+  const t = task(l); if (!t || t.x) return;
+  if (busyDelivery(t) || (t.st === 'agent' && t.ag)) return;
+  const chat = chatAgent(t);
+  if (chatTarget(t)?.kind === 'session' && (!who || !chat || who === chat)) {
+    tellSession(t, said); return;
+  }
+  if (sessionsReady() && who !== '') {
+    if (startAgent(t, who, said)) return;
+    // The list of agents hasn't arrived yet: start as soon as it does, rather than asking for another click.
+    if (!cat) { toast('Loading your agents. Try again in a moment.'); loadCatalog(); return; }
+  }
+  const demo = typeof window.__tbOpenChat === 'function';
+  setFields(t, { st: 'agent', ag: '', fo: who || '', ho: new Date().toISOString(), rk: rankFor('agent'), pl: '', sn: '', op: '', pk: '' });
+  toast(demo ? (who ? 'Handed to ' + who + '. It will comment here when it’s done.' : 'Handed to your agent. It will comment here when it’s done.')
+    : 'Waiting for ' + (who || 'an agent') + '. Open the card to copy its instructions into one.');
+}
+function assignment(t) {
+    // Desktop refreshes the epoch after sleep. A changed address alone is not a different chat.
+    return JSON.stringify([t.st, t.ch?.replace(/^(session:[^/]+)\/[^/]+\//, "$1/"), t.ho || "", t.na || 0, !!t.x]);
+}
+function nextStamp(t) {
+    return new Date(Math.max(Date.now(), (Date.parse(t.ho || "") || 0) + 1)).toISOString();
+}
+function withRequest(text, stamp, key) {
+    return text + "\n\n[Card request " + stamp + " " + key + "]\n" +
+        "Before changing the card, read it again. Only update this assignment while tb_status is agent and tb_handoff equals " + stamp +
+        ". Use if_unmodified_since from that read. If reassigned or stopped, leave the card alone. " +
+        "Only hand back after all helpers finish or you need a decision. If you cannot update Native, end your final reply with [Card ready " + stamp + "]. Never add that line to progress updates.";
+}
+function userMessage(items) {
+    let user;
+    for (const it of items)
+        if (it.kind === "message" && it.role === "user")
+            user = it;
+    return user;
+}
+function requestIn(user) {
+    return user?.text?.match(/\[Card request ([\d:T.Z-]+) ([\w:-]+)\]/)?.slice(1);
+}
+function currentReply(t, items, status, directUser) {
+    let reply, user, state = "";
+    for (const item of items) {
+        if (item.kind === "status")
+            state = item.status || "";
+        if (item.kind === "message") {
+            if (item.role === "user")
+                user = item;
+            reply = item.role === "assistant" ? item : undefined;
+        }
+    }
+    if ((status || state) !== "idle" || !reply?.text?.trim() || !t.ho)
+        return;
+    const marker = "[Card ready " + t.ho + "]";
+    const explicit = reply.text.trimEnd().endsWith(marker);
+    const request = requestIn(user);
+    if (request && (request[0] !== t.ho || (t.turnKey && request[1] !== t.turnKey)))
+        return;
+    if (!explicit && (!user || (!request && user.id !== directUser) || t.pl || (t.op && !t.pk)))
+        return;
+    if (!explicit && /\[Card ready /.test(reply.text))
+        return;
+    const text = explicit ? reply.text.trimEnd().slice(0, -marker.length).trim() : reply.text;
+    return { ...reply, text: text || "Ready for review." };
+}
+function deliveryLabel(d) {
+    if (!d)
+        return "";
+    if (d.state === "sending")
+        return d.launch ? "Starting chat…" : "Sending to chat…";
+    if (d.state === "failed")
+        return "Not sent. Your chat is still linked.";
+    return d.launch ? "Start unconfirmed. Check Desktop before retrying." : "Delivery unconfirmed. Check the chat before retrying.";
+}
+function rankedChats(rows, title) {
+    const match = (s) => !!title && (s.title || "").toLowerCase().includes(title.toLowerCase());
+    return rows.sort((a, b) => Number(match(b)) - Number(match(a)) || b.lastActivity.localeCompare(a.lastActivity)).slice(0, 50);
+}
+/** After reopening, require a newer user message following the reply to this
+ * exact assignment. A running indicator by itself can be the old turn. */
+function newDirectTurn(t, items) {
+    if (!t.ho || t.st !== "you" || (t.op && !t.pk))
+        return false;
+    let matched = false, reply = false, direct = false;
+    for (const it of items) {
+        if (it.kind !== "message")
+            continue;
+        if (it.role === "user") {
+            const tag = requestIn(it);
+            if (!tag && reply) {
+                direct = true;
+                continue;
+            }
+            direct = false;
+            matched = tag?.[0] === t.ho && (!t.turnKey || t.turnKey === tag?.[1]);
+            reply = false;
+        }
+        else if (matched && it.role === "assistant" && it.text?.trim())
+            reply = true;
+    }
+    return direct;
+}
+
+const sessionKey=tg=>tg.hostId+'/'+tg.sessionId;
+const activeRequests = new Set(), checkingStarts = new Set();
+function valid(t,d) {
+  return !!d && !t.x && task(t.l) === t && t.delivery === d && d.before === assignment(t);
+}
+function deliveryChanged(t) {
+  t.at=Math.max(Date.now(),(t.at||0)+1);
+  persistSoon(0); renderSoon(); if (t.l === sel) drawPanel(false);
+}
+function activity(t) {
+  const d=t.delivery;
+  if (valid(t,d)) return deliveryLabel(d.state==='sending' && !activeRequests.has(d.key) ? {...d,state:'unknown'} : d);
+  const target = chatTarget(t);
+  if (target?.kind !== 'session') return '';
+  const sm = sessionOf(target.target.sessionId);
+  if (t.st==='you' && WORKING.test(sm?.status || '')) return 'Chat still running';
+  if (t.st!=='agent' || trouble.has(t.l)) return '';
+  if (!sessionsReady() || !sm) return 'Reconnecting to chat…';
+  return sm.status==='idle' ? 'Chat idle · awaiting hand-back' : '';
+}
+function busyDelivery(t) {
+  if (!valid(t,t.delivery) || t.delivery.state==='failed') return false;
+  toast(activity(t)); return true;
+}
+function settle(t,d,state,s) {
+  activeRequests.delete(d.key);
+  if (!valid(t,d)) return;
+  if (state==='sent' && (!d.launch || s?.id)) {
+    const vals={ st:'agent', ag:d.name, fo:d.name, ho:d.stamp, rk:rankFor('agent'), pl:'', sn:'', op:d.pick?t.op:'', pk:d.pick || '' };
+    if(d.launch) vals.ch=sessionCh({hostId:s.hostId || d.hostId,hostEpoch:s.hostEpoch ?? d.hostEpoch, sessionId:s.id});
+    delete t.delivery;
+    trouble.delete(t.l); setFields(t, vals); t.turnKey=d.key; t.acceptedStamp=d.stamp;
+    toast(d.launch ? d.name + ' has started.' : 'Sent back to ' + d.name + '.');
+    scheduleSync(0);
+  } else if(state==='failed') {
+    if (d.launch) { delete t.delivery; toast('Couldn’t start the chat. The card is unchanged.'); }
+    else { d.state='failed'; toast('Not sent. Retry or reconnect the chat.'); }
+  } else {
+    d.state='unknown'; toast(deliveryLabel(d));
+  }
+  deliveryChanged(t);
+}
+function dispatch(t,d,ticket) {
+  if (!ticket) { t.delivery=d; settle(t,d,'failed'); return; }
+  t.delivery=d; activeRequests.add(d.key);
+  if (d.launch) {
+    try { d.receipt=sessions.create.entries().find(x=>x.id===ticket.id)?.key; } catch {}
+    d.receipt ||= ticket.requestId;
+  }
+  deliveryChanged(t);
+  Promise.resolve(ticket.done).then(e=>{
+    if(d.launch && e?.key) d.receipt=e.key;
+    settle(t,d,e?.status,e?.result);
+  },()=>settle(t,d,'unknown'));
+  setTimeout(()=>{if(valid(t,d) && activeRequests.has(d.key)) settle(t,d,'unknown');},30000);
+}
+async function checkStart(t,manual=false) {
+  const d=t.delivery;
+  if(!valid(t,d) || !d.launch || !d.receipt || !sessionsReady() || activeRequests.has(d.key) || checkingStarts.has(d.key) || !sessions.createStatus) return;
+  if(!manual && d.checked && Date.now()-d.checked < 15000) return;
+  d.checked=Date.now(); checkingStarts.add(d.key);
+  try {
+    const r=await sessions.createStatus(d.receipt);
+    const answer=r?.ok && r.value?.result;
+    if(answer?.ok) settle(t,d,'sent',answer.value);
+    else if(answer && answer.error?.code && answer.error.code!=='outcome_unknown') settle(t,d,'failed');
+    else if(manual) toast('Desktop hasn’t confirmed that start. Check your chats before retrying.');
+  } catch { if(manual) toast('Desktop is unavailable. Try again later.'); }
+  finally {checkingStarts.delete(d.key);}
+}
+function tellSession(t,said,pick) {
+  if(busyDelivery(t)) return;
+  const tg=chatTarget(t);
+  if(tg?.kind!=='session') return;
+  const d={key:newKey(),before:assignment(t),stamp:nextStamp(t),state:'sending',name:chatAgent(t)||t.fo||'Agent',pick};
+  const text=cardCheck(t)+'\nThe card “'+(t.t||'Untitled')+'”'+(t.r?' (record '+t.r+') is back with you.':' is back with you'+cardRef(t))+(said?' I said: “'+said+'”':'')+' Read its latest comments, carry on, then hand it back.';
+  let ticket;
+  if(sessionsReady()) try {ticket=sessions.send.submit({...tg.target,contentOrigin:'generated',text:withRequest(text,d.stamp,d.key)});} catch {}
+  dispatch(t,d,ticket);
+}
+function chatRows(t) {
+  if(!sessionsReady()) return [];
+  const used=new Set(live().filter(x=>x!==t).map(x=>chatTarget(x)).filter(c=>c?.kind==='session').map(c=>sessionKey(c.target)));
+  return rankedChats((sessions.state().sessions || []).filter(s=>!used.has(s.hostId+'/'+s.id)),t.t);
+}
+function drawChatTools(t) {
+  const selChat=$('relink'), d=t.delivery, busy=valid(t,d) && activeRequests.has(d.key);
+  const rows=chatRows(t), uncertain=valid(t,d) && !busy && d.state!=='failed';
+  $('chatTools').hidden=!rows.length && !uncertain;
+  $('checked').hidden=!uncertain;
+  $('checkStart').hidden=!uncertain || !d.launch || !d.receipt;
+  selChat.disabled=busy || !copyRead; selChat.hidden=!rows.length;
+  if(document.activeElement===selChat) return;
+  const options='<option value="">Reconnect a chat…</option>'+rows.map(s=>'<option value="'+esc(s.hostId+'/'+s.id)+'">'+esc((s.title||s.provider||'Chat').slice(0,70)+' · '+(s.lastActivity||'').slice(0,16).replace('T',' ')+' · '+s.id.slice(0,6))+'</option>').join('');
+  if(selChat._items!==options){selChat._items=options;selChat.innerHTML=options;}
+}
+$('checked').onclick=()=>{const t=task(sel);if(t?.delivery&&!activeRequests.has(t.delivery.key)){delete t.delivery;deliveryChanged(t);toast('Cleared the warning. Nothing sent.');}};
+$('checkStart').onclick=()=>{const t=task(sel);if(t)checkStart(t,true);};
+$('relink').onchange=e=>{
+  const t=task(sel), v=e.target.value; e.target.value='';
+  if(!v || !t || t.x || !copyRead || activeRequests.has(t.delivery?.key))return;
+  const s=chatRows(t).find(s=>s.hostId+'/'+s.id===v);
+  if(!s) return;
+  const ch=sessionCh({hostId:s.hostId,hostEpoch:s.hostEpoch,sessionId:s.id});
+  const name=choices().find(c=>c.h.hostId===s.hostId && c.p.id===s.provider)?.p.label || s.provider || 'Agent';
+  const same=chatTarget(t)?.target?.sessionId===s.id && chatTarget(t)?.target?.hostId===s.hostId;
+  delete t.delivery;
+  setFields(t,{ch,ag:name,fo:name,...(same?{}:{ho:''})});
+  deliveryChanged(t);toast('Chat linked. Nothing sent.');
+};
+// The agent whose Desktop chat this card has, by name: the card's own, else the chat's agent as Desktop names it
+// (Stop clears the name but keeps the chat). '' when the card has no Desktop chat.
+function chatAgent(t) {
+  const tg = chatTarget(t); if (!tg || tg.kind !== 'session') return '';
+  if (t.ag) return t.ag;
+  let rows = []; try { rows = (sessions && sessions.state().sessions) || []; } catch {}
+  const s = rows.find((r) => r.id === tg.target.sessionId);
+  const c = s && choices().find((c) => c.h.hostId === s.hostId && c.p.id === s.provider);
+  return c ? c.p.label : t.fo || '';
+}
+// You picked one of the agent's options: say so in the thread and give the card back to the agent that asked.
+// The options stay on the card, with yours marked, until the agent replies.
+const pickText = (t, k, txt, name) => (typeof window.__tbPickText === 'function' && window.__tbPickText(t, k, txt)) || 'Let’s go with ' + name + (txt ? ': ' + txt : '') + '.';
+function pick(t, b) {
+  if (busyDelivery(t)) return;
+  const letter=b.dataset.k || '', body=pickText(t,letter,b.dataset.txt,b.dataset.pick);
+  if(!(valid(t,t.delivery) && t.delivery.state==='failed' && t.delivery.pick===letter))
+    outbox.push({ l:newId(), tl:t.l, body, at:Date.now(), key:newKey() });
+  if(chatTarget(t)?.kind==='session') tellSession(t,body,letter);
+  else if(!sessionsReady() || !startAgent(t,t.ag||t.fo||'',body,letter)) toast('Saved your choice on the card. No agent started.');
+  if (sel === t.l) drawPanel(false);
+  persistSoon(0); scheduleSync(0);
+}
+// ---------- the agent picker: Hand to agent asks which one ----------
+// The agents offered are the ones that have worked on this board (Claude Code and Codex on a new board), then Any agent.
+const picker = document.createElement('div');
+picker.className = 'picker'; picker.id = 'picker'; picker.setAttribute('role', 'menu'); picker.hidden = true;
+document.body.append(picker);
+let pickFor = null;
+function agentNames() {
+  const n = new Set(); for (const t of live()) { if (t.ag) n.add(t.ag); if (t.fo) n.add(t.fo); }
+  if (sessionsReady()) for (const c of choices()) n.add(c.p.label); // the agents Native Desktop can start
+  return (n.size ? [...n] : ['Claude Code', 'Codex']).sort((a, b) => a.localeCompare(b)).slice(0, 6);
+}
+function openPicker(anchor, l) {
+  pickFor = l;
+  picker.innerHTML = '<div class="pk-h">Hand to</div>' + agentNames().map((n) => '<button type="button" role="menuitem" data-for="' + esc(n) + '">' + markHtml(n) + '<span>' + esc(n) + '</span></button>').join('')
+    + '<button type="button" role="menuitem" data-for="">' + markHtml('', { wait: true }) + '<span>Any agent</span></button>';
+  picker.hidden = false;
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const r = anchor.getBoundingClientRect(), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+  const w = picker.offsetWidth, h = picker.offsetHeight;
+  let x = r.left / z, y = r.bottom / z + 6;
+  if (x + w > W - 8) x = Math.max(8, W - 8 - w);
+  if (y + h > H - 8) y = Math.max(8, r.top / z - 6 - h);
+  picker.style.left = x + 'px'; picker.style.top = y + 'px';
+  picker.classList.remove('in'); void picker.offsetWidth; picker.classList.add('in');
+  const f = picker.querySelector('button'); if (f) f.focus({ preventScroll: true });
+}
+function closePicker() { picker.hidden = true; pickFor = null; }
+picker.addEventListener('click', (e) => { const b = e.target.closest('[data-for]'); if (!b) return; const l = pickFor; closePicker(); if (l) handOff(l, b.dataset.for); });
+picker.addEventListener('keydown', (e) => {
+  const items = [...picker.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]; n && n.focus(); }
+});
+addEventListener('pointerdown', (e) => { if (!picker.hidden && !picker.contains(e.target) && !e.target.closest('[data-hand],#pHand')) closePicker(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !picker.hidden) { e.stopPropagation(); closePicker(); } }, true);
+function archive(l) {
+  const t = task(l); if (!t) return;
+  t.x = true; touch(t, ['x']); closeCard(); persistSoon(); scheduleSync(); render();
+  toast('Archived.', () => { t.x = false; touch(t, ['x']); persistSoon(); scheduleSync(); render(); });
+}
+function sendComment() {
+  const t = task(sel); const body = pComment.value.trim();
+  if (!t || !body) return;
+  outbox.push({ l: newId(), tl: t.l, body, at: Date.now(), key: newKey() });
+  pComment.value = ''; drawPanel(false); persistSoon(0); scheduleSync(0);
+  // A card with an agent working on it: the comment also goes to that agent's chat, so it hears it now rather than
+  // only if it happens to re-read the card. Runs inside the click (Desktop sends only from a person's gesture).
+  // Any other card: the comment hands it to an agent again, straight away. The agent that had it carries on in its own
+  // chat if that chat is still open (so it keeps the earlier context); otherwise a new one starts with the comment.
+  const tg = chatTarget(t);
+  if (t.st !== 'agent' || !t.ag) { if (t.st !== 'agent' || !t.fo || !sessionsReady()) handOff(t.l, undefined, body); return; }
+  if (!tg || tg.kind !== 'session' || !sessionsReady()) { toast('Saved on the card. ' + t.ag + ' sees it next time it checks the card.'); return; }
+  let tk = null;
+  try { tk = sessions.send.submit({ ...tg.target, contentOrigin: 'generated', text: cardCheck(t)+'\nNew comment on the card “' + (t.t || 'Untitled') + '”' + cardRef(t) + (t.r ? '' : '\nThe comment') + ': “' + body + '”\nAnswer it with a comment on the card, the same way as step 5 of my first message, then carry on.' }); } catch { tk = null; }
+  if (!tk) { toast('Saved on the card, but Native Desktop couldn’t pass it to ' + t.ag + '. Open in chat to tell it.'); return; }
+  toast('Sending your comment to '+t.ag+'…');
+  Promise.resolve(tk.done).then(e=>toast(e?.status==='sent'?'Comment sent.':'Saved on the card. Check delivery in chat.'),()=>toast('Check delivery in chat.'));
+}
+// "Open in chat": one route. Agents record where they worked in tb_chat:
+//  - a Native Desktop agent session as "session:<hostId>/<hostEpoch>/<sessionId>" -> kit agent sessions openConversation (Desktop only)
+//  - a Native record (a chat record) as its id or app.withnative.ai link -> opened in Native
+//  - any https link (e.g. a Claude Code or Codex web session) -> opened in a browser tab by Native
+function chatTarget(t) {
+  const c = String(t.ch || '').trim(); if (!c) return null;
+  let m = /^session:([^/]+)\/([^/]+)\/(.+)$/.exec(c); if (m) return { kind: 'session', target: currentTarget({ hostId: m[1], hostEpoch: m[2] === 'null' ? null : m[2], sessionId: m[3] }) };
+  m = /^(?:https?:\/\/(?:app\.withnative\.ai|n8v\.to)\/(?:workbench\/records\/)?)?([0-9a-f]{7}[0-9a-f-]*)\/?$/i.exec(c); if (m) return { kind: 'record', id: m[1].toLowerCase() };
+  if (/^https?:\/\//.test(c)) return { kind: 'url', url: c };
+  return null;
+}
+// A session's address includes Desktop's host epoch, which changes whenever Desktop restarts or reconnects. The card
+// keeps the epoch from when the chat started, so look the session up in Desktop's current list and use today's address.
+function currentTarget(tg) {
+  let rows = []; try { rows = (sessions && sessions.state().sessions) || []; } catch {}
+  const row = rows.find((r) => r.id === tg.sessionId && r.hostId === tg.hostId);
+  return row ? { hostId: row.hostId, hostEpoch: row.hostEpoch, sessionId: row.id } : tg;
+}
+const sessionCh = (tg) => 'session:' + tg.hostId + '/' + tg.hostEpoch + '/' + tg.sessionId;
+// Ask Desktop for its list again and wait (up to 3 s) for the answer.
+function relist() {
+  return new Promise((done) => {
+    if (!sessions) return done();
+    let off = null; const end = () => { clearTimeout(tm); try { off && off(); } catch {} done(); };
+    const tm = setTimeout(end, 3000);
+    try { off = sessions.subscribe(() => end()); sessions.retry(); } catch { end(); }
+  });
+}
+// ---------- starting an agent (Native Desktop agent sessions) ----------
+// Native Desktop lets an app it admits start an agent session from a click (kit.createAgentSessions). Elsewhere the
+// client reports 'unsupported' and the board falls back to waiting, with instructions to copy into any agent.
+let sessions = null, cat = null;
+function initSessions() {
+  if (sessions || !kit || typeof kit.createAgentSessions !== 'function') return;
+  try { sessions = kit.createAgentSessions({}); } catch { sessions = null; return; }
+  const onState = () => { if (sessionsReady() && !cat) loadCatalog(); watchAgents(); renderSoon(); if (sel) drawPanel(false); };
+  try { sessions.subscribe(onState); } catch {}
+  onState();
+  addEventListener('pagehide', () => { try { sessions.dispose(); } catch {} });
+}
+function sessionsReady() { try { return !!sessions && sessions.state().status === 'ready'; } catch { return false; } }
+let catLoading = null;
+function loadCatalog() {
+  if (!sessions || catLoading) return catLoading;
+  catLoading = Promise.resolve().then(() => sessions.catalog()).then((r) => { if (r && r.ok && r.value) cat = r.value; }, () => {})
+    .finally(() => { catLoading = null; if (sel) drawPanel(false); });
+  return catLoading;
+}
+// One choice per reachable machine and available agent.
+function choices() {
+  const out = [];
+  for (const h of (cat && cat.hosts) || []) if (h.status === 'reachable') for (const p of h.providers || []) if (p.available !== false && (p.models || []).length) out.push({ key: h.hostId + '|' + p.id, h, p });
+  return out;
+}
+// How an agent finds a card the board hasn't saved to Native yet (no record id). Look in the board's own folder only:
+// a facet lookup across the whole workspace can time out on a local copy.
+function findCard(t) {
+  return "The board is still saving this card to Native, so its record id isn’t known yet. Find it first: sql_read.query_sql with "
+    + "SELECT r.id FROM records r JOIN facet_values f ON f.record_id = r.id AND f.key = 'tb_lid' WHERE "
+    + (folder ? "r.home_id = '" + folder + "' AND " : "")
+    + "f.value = '" + t.l + "' AND r.type = 'WorkItem' AND r.kind = 'task' AND r.deleted_at IS NULL AND r.archived = 0 ORDER BY r.id LIMIT 2"
+    + ". If nothing comes back or the query times out, wait 20 seconds and try again, up to three tries. Use the record id only if exactly one live task matches this tb_lid. Otherwise stop and report the missing card in chat. Use that id wherever <card id> appears below.";
+}
+// "(record X)" once the card is in Native; otherwise how to find it.
+const cardRef = (t) => t.r ? ' (record ' + t.r + ')' : '. ' + findCard(t).replace(' wherever <card id> appears below', ' for the card');
+// What the agent is told. started: the board set tb_agent and tb_chat itself, so the agent leaves them alone.
+function cardCheck(t) {
+  return "Before starting work, read this exact card in the board’s workspace with records_read.get_record using ids. Check the full record ID and the board folder below. Use only that same connection for the task, including all notes and comments. Never choose a workspace by recency or a card by title. If you cannot verify the card, stop before doing any work or writing anywhere. Reply in this chat with “I couldn’t reach this card in its workspace. No work started.”" +
+    (folder ? " Board folder ID: " + folder + "." : " Verify the board card’s tb_lid: " + t.l + ".") +
+    (t.r ? " Card ID: " + t.r + "." : " Use the exact lookup below before proceeding.");
+}
+function promptFor(t, name, started, said) {
+  const id = t.r || '<card id>';
+  // Look in the board's own folder only: a facet lookup across the whole workspace can time out on a local copy.
+  const find = t.r ? [] : [findCard(t), ''];
+  const brief = String((t.desc !== undefined ? t.desc : (bodies.get(t.l) || {}).md) || t.sm || '').trim();
+  return [
+    // First line: the card's title. Native Desktop names the chat from it ("Task: <title>").
+    t.t || 'Untitled card',
+    '',
+    'You’ve been handed a card on my Task board in Native.',
+    cardCheck(t),
+    '',
+    'Card: ' + (t.t || 'Untitled'),
+    'Record id: ' + id,
+    ...find,
+    ...(said ? ['', 'My latest comment on the card, which you should act on first: “' + said.slice(0, 4000) + '”'] : []),
+    brief ? 'Brief:\n' + brief.slice(0, 8000) : 'Brief: none written. Read the card and its thread for context.',
+    '',
+    'Use Native’s tools (records_read, records_write, sql_read), and give a reason with every write.',
+    started ? '1. The board has already assigned the card to you: leave tb_agent and tb_chat as they are.'
+      : '1. Claim it first: records_write.update_record with id "' + id + '" and facets { tb_agent: "<your name, e.g. Claude Code>", tb_chat: "<a link to this chat, if you have one>" }. Then read it again; if tb_agent names a different agent, leave the card alone.',
+    '2. Read the card with records_read.get_record (its body is the full brief), and its thread: sql_read.query_sql with SELECT r.body, f.value AS by FROM links l JOIN records r ON r.id = l.source_id LEFT JOIN facet_values f ON f.record_id = r.id AND f.key = \'tb_by\' WHERE l.target_id = \'' + id + '\' AND l.relationship = \'part_of\' AND r.type = \'Annotation\' ORDER BY r.created_at_ms, r.id LIMIT 50',
+    '3. Say your plan, so I can watch: update_record with facets { tb_plan: "<step> | <step> | <step>", tb_step_n: "0" }, and raise tb_step_n as you finish each step.',
+    '4. Do the work.',
+    '5. Comment first, the way a colleague posts an update: one or two short sentences on what you did and what happens next, then a Markdown link to each record, file or pull request you made, one per line. No headings or long lists: the detail stays in this chat, where I can open it. Use records_write.create_record with type "Annotation", kind "comment", that body, links [{ target_id: "' + id + '", relationship: "part_of" }] and facets { tb_by: "' + name + '" }.',
+    '6. Then hand it back: update_record with facets { tb_status: "you", tb_note: "<one line, under 120 characters>", tb_note_at: "<now, in ms>", tb_link: "<the result’s URL>", tb_link_title: "<its title>", tb_link_meta: "<kind and size, or +added −removed · checks for a pull request>", tb_plan: "", tb_step_n: "" }. If I have to choose, add tb_options: "<option> | <option> | <option>". Use tb_status: "done" only if there is nothing for me to check.',
+    '7. If you’re stuck, comment with your question and set tb_status: "you".',
+    'Only post links to Native records you have opened through the verified connection.',
+  ].join('\n');
+}
+// The agent and model a start uses. who: the agent picked in the picker, if any. Otherwise, and for the model, the
+// last ones chosen if this machine still offers them, else its defaults.
+function launchChoice(who) {
+  const ch = choices(); if (!ch.length) return null;
+  const pref = agentPref || {};
+  const c = (who && (ch.find((x) => x.key === pref.agent && x.p.label === who) || ch.find((x) => x.p.label === who))) || ch.find((x) => x.key === pref.agent) || ch[0];
+  const models = c.p.models || [];
+  const model = models.find((m) => m.id === pref.model) || models.find((m) => m.isDefault) || models[0];
+  const th = (model && model.thinkingOptions) || [];
+  const think = th.find((o) => o.id === pref.think) || th.find((o) => o.id === model.defaultThinkingOptionId) || null;
+  // The folder: Desktop's first one on that machine. A folder list means nothing on a task card, so there's no choice here.
+  const w = (c.h.workspaces || [])[0];
+  return model && w ? { c, model, think, w } : null;
+}
+// Start an agent on this card. Runs inside the click: Desktop starts a session only from a person's gesture.
+function startAgent(t,who,said,pick) {
+  if (busyDelivery(t)) return true;
+  const d={key:newKey(),stamp:nextStamp(t),before:assignment(t),launch:true,state:'sending',pick};
+  const lc = launchChoice(who); if (!lc) return false;
+  const { c, model, think, w } = lc;
+  const req = { hostId: c.h.hostId, hostEpoch: c.h.hostEpoch, provider: c.p.id, model: model.id, workspaceId: w.id, initialPrompt: withRequest(promptFor(t, c.p.label, true, said),d.stamp,d.key), contentOrigin: 'generated' };
+  if (c.p.defaultModeId) req.modeId = c.p.defaultModeId;
+  if (think) req.thinkingOptionId = think.id;
+  let ticket = null;
+  try { ticket = sessions.create.submit(req); } catch { ticket = null; }
+  if (!ticket) { toast('Couldn’t start ' + c.p.label + '. Try again from Native Desktop.'); return true; }
+  agentPref = { agent: c.key, model: model.id, think: think ? think.id : '' }; persistSoon();
+  Object.assign(d,{name:c.p.label,hostId:c.h.hostId,hostEpoch:c.h.hostEpoch});
+  dispatch(t,d,ticket);
+  return true;
+}
+// The "Starts Claude Code · Opus" line under the buttons: change the agent or model before handing off.
+function drawLaunch(t) {
+  const el = $('pLaunch');
+  const show = sessionsReady() && choices().length > 0 && (t.st !== 'agent' || !t.ag || trouble.has(t.l));
+  el.hidden = !show; if (!show) return;
+  const pk = launchChoice(t.st === 'agent' ? t.fo : ''), ch = choices(), multi = new Set(ch.map((c) => c.h.hostId)).size > 1;
+  const a = $('pAgentPick');
+  if (document.activeElement !== a) {
+    launchOpts = [];
+    let h = '';
+    for (const c of ch) {
+      h += '<optgroup label="' + esc(c.p.label + (multi ? ' · ' + c.h.hostLabel : '')) + '">';
+      for (const m of c.p.models || []) {
+        const th = m.thinkingOptions && m.thinkingOptions.length ? m.thinkingOptions : [null];
+        for (const o of th) {
+          launchOpts.push({ agent: c.key, model: m.id, think: o ? o.id : '' });
+          h += '<option value="' + (launchOpts.length - 1) + '">' + esc(c.p.label + ' · ' + m.label + (o ? ' · ' + o.label : '')) + '</option>';
+        }
+      }
+      h += '</optgroup>';
+    }
+    a.innerHTML = h;
+    if (pk) { const i = launchOpts.findIndex((o) => o.agent === pk.c.key && o.model === pk.model.id && o.think === (pk.think ? pk.think.id : '')); if (i >= 0) a.value = String(i); }
+  }
+}
+let launchOpts = [];
+// The last agent, model and effort picked here is what Hand to agent uses on every card until it is changed.
+$('pAgentPick').addEventListener('change', () => {
+  const o = launchOpts[+$('pAgentPick').value]; if (!o) return;
+  agentPref = { ...o }; persistSoon();
+  const t = task(sel); if (t) drawLaunch(t);
+});
+// Stop. An app can't end an agent's session, only message it: so tell the agent to stop, and take the card back.
+function stopAgent(t) {
+  const tg = chatTarget(t), name = t.ag;
+  let ticket;
+  if(name && tg?.kind==='session' && sessionsReady()) {
+    try {ticket=sessions.send.submit({...tg.target,contentOrigin:'generated',text:'Stop working on the card “'+(t.t||'Untitled')+'” now. I’ve taken it back.'});}catch{}
+  }
+  trouble.delete(t.l);
+  setFields(t,{st:'todo',rk:rankFor('todo'),ag:'',fo:'',pl:'',sn:'',op:'',pk:''});
+  if(ticket)Promise.resolve(ticket.done).then(e=>toast(e?.status==='sent'?'Moved to To do. Stop request sent.':'Moved to To do. Check whether the agent stopped.'),()=>toast('Check the chat. The stop request was not confirmed.'));
+  else toast(name?'Moved to To do. Check whether the agent stopped.':'Moved to To do.');
+}
+$('pStop').addEventListener('click', () => { const t = task(sel); if (t) stopAgent(t); });
+// Watching the agents the board started: follow each session's timeline while its card is With an agent, and say on
+// the card when the agent hits an error (e.g. it can't sign in) or asks for you in its chat.
+const trouble = new Map(); // card -> { kind: 'error' | 'blocked', text }
+const follows = new Map(); // session id -> { l, dispose, items }
+const ERR = /^\s*\[?\s*(system error|api error|error)\s*[:\]]|failed to authenticate|oauth|could not be refreshed|invalid api key|credit balance|rate.?limit|overloaded/i;
+function setTrouble(l, tr) {
+  const was = trouble.get(l);
+  if (tr) { if (was && was.kind === tr.kind && was.text === tr.text) return; trouble.set(l, tr); }
+  else { if (!was) return; trouble.delete(l); }
+  renderSoon(); if (sel === l) drawPanel(false);
+}
+function readTimeline(f) {
+  const t=task(f.l); if (!t || f.binding!==assignment(t) || follows.get(f.key)!==f) return;
+  const user=userMessage(f.items.values()), req=requestIn(user);
+  if(valid(t,t.delivery) && !t.delivery.launch && req?.[1]===t.delivery.key && req[0]===t.delivery.stamp) {
+    settle(t,t.delivery,'sent'); return;
+  }
+  let tr = null;
+  for (const it of f.items.values()) {
+    if (it.kind === 'message' && it.role === 'assistant') tr = ERR.test(it.text || '') ? { kind: 'error', text: String(it.text).replace(/^\s*\[[^\]]*\]\s*/, '').slice(0, 160) } : null;
+    else if (it.kind === 'status' && /error|fail|crash/i.test(it.status || '')) tr = { kind: 'error', text: String(it.status).slice(0, 160) };
+  }
+  const sm = sessionOf(f.id);
+  if (!tr && sm && sm.attentionRequest && sm.attentionRequest.kind === 'blocked') tr = { kind: 'blocked', text: String(sm.attentionRequest.message || 'It’s waiting for you.').slice(0, 160) };
+  if (!tr && sm && /error|fail|crash/i.test(sm.status || '')) tr = { kind: 'error', text: 'Its session reports: ' + sm.status };
+  if (sm?.pendingPermission) tr={kind:'blocked',text:'Waiting for permission in chat.'};
+  if (t.st==='you' && !t.delivery) {
+    if (newDirectTurn(t,f.items.values()) && WORKING.test(sm?.status || '') && !sm?.pendingPermission && sm?.attentionRequest?.kind!=='blocked') {
+      setFields(t,{st:'agent',ho:nextStamp(t),rk:rankFor('agent'),pl:'',sn:'',op:'',pk:''});
+      t.directUser=user.id;t.acceptedStamp=t.ho;persistSoon(0);renderSoon();
+    }
+    return;
+  }
+  if (user && !req && t.directUser==='pending' && WORKING.test(sm?.status || '')) {t.directUser=user.id; persistSoon();}
+  setTrouble(f.l,tr);
+  const m=replyFor(f);
+  if (!m || f.scheduled!==m.id) { clearTimeout(f.timer); f.timer=0; f.scheduled=''; }
+  if (!m || f.relayed===m.id || f.timer || f.reading) return;
+  f.scheduled=m.id;
+  f.timer=setTimeout(()=>{f.timer=0; relay(f);},Number(window.__tbRelayWait)||8000);
+}
+function replyFor(f) {
+  const t=task(f.l);
+  if(!t || t.x || t.st!=='agent' || !t.ag || assignment(t)!==f.binding || follows.get(f.key)!==f || trouble.has(t.l) || valid(t,t.delivery) || !sessionsReady()) return;
+  const sm=sessionOf(f.id);
+  if(!sm || sm.hostId!==f.host || sm.hostEpoch!==f.epoch) return;
+  return currentReply(t,f.items.values(),sm.status,t.directUser);
+}
+const SQL_STATUS="SELECT f.value, r.updated_at AS modified, h.value AS handoff, c.value AS chat FROM facet_values f JOIN records r ON r.id=f.record_id LEFT JOIN facet_values h ON f.record_id=h.record_id AND h.key='tb_handoff' LEFT JOIN facet_values c ON f.record_id=c.record_id AND c.key='tb_chat' WHERE f.record_id=?1 AND f.key = 'tb_status'";
+async function relay(f) {
+  const m0=replyFor(f), t=task(f.l);
+  if(!m0 || f.scheduled!==m0.id || f.reading || !t.r || !canCall() || !copyRead) return;
+  let said=null,modified;
+  f.reading=true;
+  try {
+    const rows=rowsOf(await call('query_sql',{sql:SQL_THREAD,parameters:[t.r]}));
+    const current=rowsOf(await call('query_sql',{sql:SQL_STATUS,parameters:[t.r]}))[0];
+    if(!current || current.value!=='agent' || current.handoff!==t.ho || !current.chat || assignment({...t,ch:current.chat})!==f.binding) return;
+    if(replyFor(f)?.id!==m0.id || task(f.l)!==t || f.scheduled!==m0.id) return;
+    modified=current.modified;
+    said=rows.filter(c=>c.by===t.ag && Number(c.at)>=Date.parse(t.ho)).pop() || null;
+  } catch { return; } finally { f.reading=false; }
+  if (!modified) return;
+  if (t.p || isDirty(t) || inflight.has(t.l)) {if(!t.err) scheduleSync(0); return;}
+  f.reading=true;
+  const name=t.ag, m=m0; let comment;
+  let line;
+  if (said) line = updateOf(String(said.body || '')).text || 'See its comment.';
+  else {
+    // Like a person's update on the card: its first sentence or two and links to what it made. The rest stays in its chat.
+    const sm = updateOf(String(m.text).trim());
+    const made = sm.links.filter((l) => l.txt || workOf(l.url).kind !== 'link');
+    const body = (sm.text || 'Finished.') + (made.length ? '\n\n' + made.map((l) => (l.txt ? '[' + l.txt + '](' + l.url + ')' : l.url)).join('\n') : '')
+      + (sm.long || m.truncated ? '\n\nThe full reply is in its chat.' : '');
+    const dup = (threads.get(t.l) || []).some((c) => (c.body || '').trim() === body.trim());
+    if(!dup) comment={l:newId(),tl:t.l,body,by:name,at:Date.now(),key:keyFor(f.key+'|'+m.id)};
+    line = sm.text || 'Finished. See its comment.';
+  }
+  const back=f.retry?.stamp===modified && f.retry.id===m.id ? f.retry.back : {st:'you',rk:rankFor('you'),nt:line.length>120?line.slice(0,117)+'…':line,na:Date.now(),pl:'',sn:'',op:''};
+  f.retry={stamp:modified,id:m.id,back};
+  // Native accepts this fallback only if the card still matches the revision just checked.
+  try {
+    const args={id:t.r,reason:'Return the reply for this handoff',if_unmodified_since:modified,
+      facets:{...facetsOf(back,Object.keys(back)),tb_note_at:String(back.na)},idempotency_key:keyFor('return|'+t.r+'|'+t.ho+'|'+m.id+'|'+modified)};
+    await call('update_record',args);
+    f.relayed=m.id;
+    if(task(t.l)!==t || t.x || t.ho!==JSON.parse(f.binding)[2] || (t.st!=='you' && assignment(t)!==f.binding))return;
+    if(comment && !outbox.some(c=>c.key===comment.key))outbox.push(comment);
+    if(t.st==='agent')Object.assign(t,back);
+    persistSoon(0);renderSoon();scheduleSync(0);
+    toast(name+' left a reply on “'+(t.t||'Untitled')+'”.');
+  } catch { /* Recheck on the next refresh. A newer assignment or Done wins. */ }
+  finally { f.reading=false; }
+}
+// The same reply always gets the same key, so a reload can't post it twice.
+function keyFor(str) {
+  let h = '';
+  for (let r = 0; r < 4; r++) { let x = 2166136261 ^ r; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } h += (x >>> 0).toString(16).padStart(8, '0'); }
+  return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32);
+}
+function sessionOf(id) { try { return (sessions.state().sessions || []).find((x) => x.id === id) || null; } catch { return null; } }
+const WORKING=/^(running|starting|busy|working|thinking)$/i;
+let rotation=0,rotatedAt=0;
+function watchAgents() {
+  if(!sessionsReady() || !copyRead || firstBoard) return;
+  const want=new Map(), list=[];
+  for(const t of live()){
+    if(t.delivery && !valid(t,t.delivery)) delete t.delivery;
+    if (t.delivery?.launch) { checkStart(t); continue; }
+    const c=chatTarget(t); if(c?.kind!=='session')continue;
+    const tg=c.target, sm=sessionOf(tg.sessionId);
+    if(t.st==='you' && t.ag && !t.delivery && sm && sm.hostId===tg.hostId){
+      if(sm.status==='idle' && t.restedAt!==(t.na||-1)){t.restedAt=t.na||-1;persistSoon();}
+      if(WORKING.test(sm.status) && !sm.pendingPermission && sm.attentionRequest?.kind!=='blocked' && t.restedAt===(t.na||-1)){
+        setFields(t,{st:'agent',ho:nextStamp(t),rk:rankFor('agent'),pl:'',sn:'',op:'',pk:''});t.directUser='pending';t.acceptedStamp=t.ho;
+      }
+    }
+    if((t.st==='agent' && t.ag) || (t.delivery && t.delivery.state!=='failed'))list.push({t,tg});
+  }
+  const limit=4;
+  for(const t of live()){
+    if(list.length>=limit)break;
+    if(t.st!=='you'||!t.ho||t.delivery||!t.ag)continue;
+    const c=chatTarget(t);
+    if(c?.kind==='session' && WORKING.test(sessionOf(c.target.sessionId)?.status||''))list.push({t,tg:c.target});
+  }
+  list.sort((a,b)=>(Date.parse(b.t.ho)||0)-(Date.parse(a.t.ho)||0));
+  if(list.length>limit && Date.now()-rotatedAt>=32000){if(rotatedAt)rotation=(rotation+1)%list.length;rotatedAt=Date.now();}
+  if(list.length>limit)list.push(...list.splice(0,rotation));
+  for(const x of list)if(want.size<limit)want.set(sessionKey(x.tg),x);
+  for(const [k,f] of follows){
+    const x=want.get(k);
+    if(!x || f.l!==x.t.l || f.binding!==assignment(x.t) || f.epoch!==x.tg.hostEpoch){
+      follows.delete(k);clearTimeout(f.timer);try{f.dispose?.();}catch{} setTrouble(f.l,null);
+    }
+  }
+  for(const [key,{t,tg}] of want){
+    if(follows.has(key)){readTimeline(follows.get(key));continue;}
+    const f={key,id:tg.sessionId,host:tg.hostId,epoch:tg.hostEpoch,l:t.l,binding:assignment(t),items:new Map()};
+    follows.set(key,f);
+    const retire=()=>{if(follows.get(key)===f){follows.delete(key);clearTimeout(f.timer);try{f.dispose?.();}catch{}}};
+    Promise.resolve().then(()=>sessions.follow(tg,ev=>{
+      if(!ev || follows.get(key)!==f)return;
+      if(ev.kind==='snapshot')f.items.clear();
+      if(ev.kind==='snapshot'||ev.kind==='update'){for(const it of ev.items||[])f.items.set(it.id,it);readTimeline(f);}
+      else if(ev.kind==='resync'||ev.kind==='ended'){retire(); setTimeout(watchAgents,2000);}
+    })).then(r=>{if(!r?.ok)retire();else if(follows.get(key)===f)f.dispose=r.value.dispose;else r.value.dispose();},retire);
+  }
+}
+setInterval(()=>{if(sessionsReady() && !document.hidden)watchAgents();},10000);
+addEventListener('pageshow',watchAgents);
+addEventListener('online',watchAgents);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)watchAgents();});
+function copyPrompt(t) {
+  const text = promptFor(t, 'your name', false);
+  const ok = () => toast('Copied. Paste it into Claude Code, Codex or any agent with Native’s tools.');
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.append(ta); ta.select(); let done = false; try { done = document.execCommand('copy'); } catch {} ta.remove();
+    if (done) ok(); else toast('Couldn’t copy here. Open the card in Native Desktop and copy it from there.');
+  };
+  try { navigator.clipboard.writeText(text).then(ok, fallback); } catch { fallback(); }
+}
+$('pWork').addEventListener('click', (e) => {
+  const t = task(sel); if (!t) return;
+  if(e.target.closest('[data-retry]')){if(chatTarget(t)?.kind==='session')tellSession(t);else if(!startAgent(t,t.fo))toast('Desktop is unavailable.');}
+  else if (e.target.closest('[data-copy]')) copyPrompt(t);
+});
+
+async function openInChat(t, quiet) {
+  const c = chatTarget(t); if (!c) return;
+  if (typeof window.__tbOpenChat === 'function') return window.__tbOpenChat(t, c); // demo host
+  if (c.kind === 'session') {
+    try {
+      initSessions();
+      let r = sessions ? await sessions.openConversation(c.target, { depth: 'quick' }) : { ok: false, code: 'unsupported' };
+      // Desktop restarted since the chat began: read its list again and try once more at the chat's current address.
+      if (!r.ok && r.code === 'gone') { await relist(); const n = chatTarget(t); if (n && n.kind === 'session') r = await sessions.openConversation(n.target, { depth: 'quick' }); }
+      if (r.ok) { const n = chatTarget(t); if (n && n.kind === 'session' && sessionCh(n.target) !== t.ch) setFields(t, { ch: sessionCh(n.target) }); }
+      if (!r.ok && !quiet) toast(r.code === 'unsupported' ? 'Open this in Native Desktop to jump to the chat.' : 'That chat isn’t on a machine Native can reach right now.');
+    } catch { if (!quiet) toast('Couldn’t open the chat.'); }
+    return;
+  }
+  const a = document.createElement('a');
+  const attrs = c.kind === 'record' ? (kit && kit.recordLink ? kit.recordLink(c.id) : {}) : (kit && kit.externalLink ? kit.externalLink(c.url) : { 'data-native-external-url': c.url });
+  for (const k of Object.keys(attrs)) a.setAttribute(k, attrs[k]);
+  a.href = c.kind === 'url' ? c.url : 'https://app.withnative.ai/' + c.id; a.target = '_blank'; a.rel = 'noopener'; a.hidden = true;
+  document.body.append(a); a.click(); a.remove();
+}
+
+// Serialise switches so a slower response cannot leave a previous card selected.
+let switchNumber = 0, switching = Promise.resolve();
+function switchChatOf(l) {
+  const n = ++switchNumber, t = task(l), original = t?.ch;
+  if (chatTarget(t || {})?.kind !== 'session' || typeof window.__tbOpenChat === 'function') return;
+  const current = () => n === switchNumber && sel === l && task(l) === t && !t.x && t.ch === original;
+  const warn = () => { if(current()) toast('Chat didn’t switch. Use Open in chat before replying.'); };
+  switching = switching.then(async () => {
+    if (!current()) return;
+    initSessions();
+    const api = typeof sessions?.switchConversation === 'function' ? sessions : window.nativeArtifact?.agentSessions;
+    if (typeof api?.switchConversation !== 'function') return warn();
+    for(let attempt=0; attempt<2; attempt++) {
+      if(attempt || !sessionsReady()) await relist();
+      if(!current()) return;
+      const c = chatTarget(t);
+      if (c?.kind !== 'session') return;
+      try { if ((await api.switchConversation(c.target))?.ok) return; } catch {}
+    }
+    warn();
+  }).catch(warn);
+}
+
+// ---------- events ----------
+boardEl.addEventListener('click', (e) => {
+  const h = e.target.closest('[data-hand]'); if (h) { e.stopPropagation(); handOff(h.dataset.hand); return; }
+  const pk = e.target.closest('[data-pick]');
+  if (pk) { e.stopPropagation(); const t = task(pk.dataset.l); if (t) pick(t, pk); return; }
+  if (e.target.closest('[data-add]')) { newTask('todo'); return; }
+  if (e.target.closest('[data-more]')) { showAllDone = true; render(); return; }
+  const c = e.target.closest('.card'); if (c) { openCard(c.dataset.l); switchChatOf(c.dataset.l); } // Open in chat opens a closed panel
+});
+boardEl.addEventListener('keydown', (e) => { const c = e.target.closest('.card'); if (c && (e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); openCard(c.dataset.l); switchChatOf(c.dataset.l); } });
+let dragL = null;
+boardEl.addEventListener('dragstart', (e) => { const c = e.target.closest('.card'); if (!c) return; dragL = c.dataset.l; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragL); } catch {} });
+boardEl.addEventListener('dragend', () => { dragL = null; for (const x of boardEl.querySelectorAll('.drop,.dragging')) x.classList.remove('drop', 'dragging'); });
+boardEl.addEventListener('dragover', (e) => { const col = e.target.closest('.col'); if (!col || !dragL) return; e.preventDefault(); for (const x of boardEl.querySelectorAll('.col.drop')) if (x !== col) x.classList.remove('drop'); col.classList.add('drop'); });
+boardEl.addEventListener('drop', (e) => {
+  const col = e.target.closest('.col'); if (!col || !dragL) return; e.preventDefault();
+  const t = task(dragL), st = col.dataset.col, over = e.target.closest('.card');
+  const before = over && over.dataset.l !== dragL ? over.dataset.l : undefined;
+  const rk = before ? rankFor(st, before) : (() => { const c = live().filter((x) => x.st === st && x.l !== dragL).sort(byRank); return c.length ? c[c.length - 1].rk + 1000 : 1000; })();
+  if (st === 'agent' && t.st !== 'agent') { handOff(t.l); setFields(t, { rk }); } else setFields(t, { st, rk });
+});
+for (const b of document.querySelectorAll('.looks button')) b.addEventListener('click', () => { look = b.dataset.look; render(); persistSoon(); });
+$('newTask').addEventListener('click', () => newTask('todo'));
+document.querySelector('.side').addEventListener('click', (e) => { const b = e.target.closest('[data-th]'); if (!b) return; filterTh = b.dataset.th && b.dataset.th === filterTh ? '' : b.dataset.th; render(); }); // a second click on the selected theme shows All tasks
+// Marking a card done finishes it: the card closes and goes to Done.
+$('pDone').addEventListener('click', () => { const t = task(sel); if (t) { setFields(t, { st: 'done', rk: rankFor('done') }); closeCard(); toast('Done. Nice.'); } });
+$('pDeliv').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const t = task(sel); if (t) pick(t, b);
+});
+$('pClose').addEventListener('click', closeCard); $('scrim').addEventListener('click', closeCard);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel && picker.hidden) closeCard(); });
+pTitle.addEventListener('input', () => { fitTitle(); const t = task(sel); if (t && !pTitle.readOnly) setFields(t, { t: pTitle.value.replace(/\n/g, ' ') }); });
+pTitle.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pDesc.focus(); } });
+pStatus.addEventListener('change', () => { const t = task(sel); if (!t) return; if (pStatus.value === 'agent') handOff(t.l); else setFields(t, { st: pStatus.value, rk: rankFor(pStatus.value) }); });
+pDue.addEventListener('change', () => { const t = task(sel); if (t) setFields(t, { due: pDue.value }); });
+// The theme menu lists every theme on the board, biggest first, and narrows only once you type something new.
+// Typing a name that isn't there makes a new theme.
+const thMenu = $('thMenu');
+let thQuery = null, thAt = -1;
+function boardThemes() { const c = new Map(); for (const t of live()) if (t.th) c.set(t.th, (c.get(t.th) || 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([n]) => n); }
+function drawThMenu() {
+  const t = task(sel); if (!t) return;
+  const q = (thQuery || '').trim().toLowerCase();
+  const names = boardThemes().filter((n) => !q || n.toLowerCase().includes(q));
+  const items = names.map((n) => ({ v: n, h: '<span class="sw" style="--h:' + hue(n) + '"></span>' + esc(n) }));
+  if (t.th) items.push({ v: '', h: '<span class="sw none"></span>No theme' });
+  thAt = Math.min(thAt, items.length - 1);
+  thMenu.innerHTML = items.map((x, i) => '<button type="button" role="option" tabindex="-1" data-thv="' + esc(x.v) + '"' + (i === thAt ? ' aria-selected="true"' : '') + '>' + x.h + '</button>').join('')
+    + '<div class="hint">' + (names.length ? 'Or type a name to add a new theme.' : 'Type a name to add a new theme.') + '</div>';
+  thMenu.hidden = false; pTheme.setAttribute('aria-expanded', 'true');
+}
+function closeThMenu() { thMenu.hidden = true; thQuery = null; thAt = -1; pTheme.setAttribute('aria-expanded', 'false'); }
+function setTheme(v) { const t = task(sel); pTheme.value = v; if (t) setFields(t, { th: v }); closeThMenu(); }
+pTheme.addEventListener('input', () => { const t = task(sel); if (t) setFields(t, { th: pTheme.value.trim() }); thQuery = pTheme.value; thAt = -1; drawThMenu(); });
+pTheme.addEventListener('focus', () => { thQuery = null; thAt = -1; drawThMenu(); });
+pTheme.addEventListener('click', () => { if (thMenu.hidden) { thQuery = null; drawThMenu(); } });
+pTheme.addEventListener('blur', () => closeThMenu());
+pTheme.addEventListener('keydown', (e) => {
+  if (thMenu.hidden) { if (e.key === 'ArrowDown') { e.preventDefault(); drawThMenu(); } return; }
+  const n = thMenu.querySelectorAll('[data-thv]').length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { thAt = (thAt + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; drawThMenu(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); const b = thMenu.querySelectorAll('[data-thv]')[thAt]; if (b) setTheme(b.dataset.thv); else closeThMenu(); pTheme.blur(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeThMenu(); }
+});
+thMenu.addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-thv]'); if (b) { setTheme(b.dataset.thv); pTheme.blur(); } });
+// Grow the brief with its text without moving the page: measuring needs a moment at height 'auto', which shrinks the
+// panel and makes it jump, so the panel's scroll position is put back straight after.
+function fitDesc() {
+  const sc = $('pBody'), top = sc ? sc.scrollTop : 0;
+  const h = pDesc.style.height;
+  pDesc.style.height = 'auto';
+  const want = Math.max(48, pDesc.scrollHeight) + 'px';
+  pDesc.style.height = want === h ? h : want;
+  if (sc && sc.scrollTop !== top) sc.scrollTop = top;
+  // Typing at the end of a long brief: scroll only as far as keeps the line being typed in view, never further.
+  if (sc && document.activeElement === pDesc && pDesc.selectionEnd >= pDesc.value.length - 1) {
+    const b = pDesc.getBoundingClientRect().bottom, v = sc.getBoundingClientRect().bottom - 16;
+    if (b > v) sc.scrollTop += b - v;
+  }
+}
+pDesc.addEventListener('input', () => { fitDesc(); const t = task(sel); if (t && !pDesc.readOnly) setFields(t, { desc: pDesc.value, sm: summaryOf(pDesc.value) }); });
+pThread.addEventListener('click', (e) => { const b = e.target.closest('[data-full]'); if (b) { fullCm.add(b.dataset.full); drawPanel(false); } });
+$('pHand').addEventListener('click', () => { if (sel) handOff(sel); });
+$('pChat').addEventListener('click', () => { const t = task(sel); if (t) openInChat(t); });
+$('pArchive').addEventListener('click', () => { if (sel) archive(sel); });
+$('pSend').addEventListener('click', sendComment);
+pComment.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendComment(); } });
+let toastTimer = 0;
+function toast(msg, undo) {
+  const el = $('toast'); el.replaceChildren(msg); el.hidden = false;
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.style.cssText = 'margin-left:10px;text-decoration:underline;color:inherit'; b.onclick = () => { el.hidden = true; undo(); }; el.append(b); }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 5000);
+}
+
+// ---------- saving to Native, in the background ----------
+const RETRY = [1000, 2000, 5000, 15000, 30000, 60000];
+const TRANSIENT = new Set(['busy', 'preparing_workspace', 'too_many_in_flight', 'rate_limited']);
+const READ_ONLY = /read.?only|readonly|standby|offline_copy|member_copy|writes_unavailable/i;
+const canCall = () => typeof (window.native || {}).call === 'function';
+let attempt = 0, syncTimer = 0, online = true, readOnly = false, inflight = new Set();
+const rowsOf = (r) => (kit && typeof kit.rowsOf === 'function' ? kit.rowsOf(r) : ((r && r.rows) || []));
+const ridOf = (r) => { const v = r && (r.id || r.record_id || (r.record && r.record.id) || (r.result && r.result.id) || (r.ids && r.ids[0])); return typeof v === 'string' ? v : null; };
+function call(op, args) {
+  try { return window.native.call(op, args).confirmed; } catch (err) { return Promise.reject({ status: 'error', code: 'tool_not_dispatched', message: String(err && err.message || err) }); }
+}
+function scheduleSync(ms = 600) { if (!canCall()) return; clearTimeout(syncTimer); syncTimer = setTimeout(pump, ms); }
+function nudge() { attempt = 0; scheduleSync(0); }
+addEventListener('online', nudge);
+const facetsOf = (t, fields) => {
+  const o = {};
+  for (const f of fields) if (F[f]) o[F[f]] = f === 'rk' ? String(t.rk) : (t[f] ?? '');
+  return o;
+};
+const CREATE_QUIET_MS = 1500;
+function buildTask(t) {
+  if (!t.r && !t.made && !t.landed) {
+    if (t.x) return null;
+    if (!folder) return null; // the folder is made first
+    // A card is made in Native once, with what is on screen at that moment: wait while its title is still being typed.
+    if (sel === t.l && Date.now() - (t.at || 0) < CREATE_QUIET_MS) { scheduleSync(CREATE_QUIET_MS); return null; }
+    if (sel === t.l && !String(t.t || '').trim() && !String(t.desc || '').trim()) return null;
+    const fields = ['st', 'due', 'th', 'rk', 'ag', 'nt', 'na', 'ch', 'ho', 'lk', 'lt', 'lm', 'pl', 'sn', 'op', 'fo', 'pk'].filter((f) => t[f] !== undefined && t[f] !== '');
+    return { op: 'create_record', fields: Object.keys(t.dirty || {}), ver: t.v, args: { type: 'WorkItem', kind: 'task', name: t.t || 'Untitled', body: t.desc || '', summary: t.sm || '', home_id: folder, facets: { ...facetsOf(t, fields), [F.l]: t.l }, reason: 'Added on the task board' } };
+  }
+  if (!t.r) return null; // made in Native but its id isn't known yet: the board's read brings it
+  const fields = Object.keys(t.dirty || {});
+  if (!fields.length) return null;
+  if (fields.includes('x')) return { op: 'archive_record', fields: ['x'], ver: t.v, args: { id: t.r, archived: !!t.x, reason: t.x ? 'Archived on the task board' : 'Restored on the task board (Undo)' } };
+  const args = { id: t.r, reason: 'Changed on the task board' };
+  const fac = facetsOf(t, fields.filter((f) => F[f]));
+  if (Object.keys(fac).length) args.facets = fac;
+  if (fields.includes('t')) args.name = t.t || 'Untitled';
+  if (fields.includes('sm')) args.summary = t.sm || '';
+  const sent = fields.filter((f) => f !== 'desc');
+  if (fields.includes('desc') && t.desc !== undefined) {
+    // Guarded by the version this board last saw, when it knows it. Unknown (not read yet, or dropped from the copy):
+    // what's on screen is sent anyway. What you typed is never held back waiting for a read.
+    const b = bodies.get(t.l);
+    args.body_set = t.desc; if (b && b.dg) args.if_body_digest = b.dg; sent.push('desc');
+  }
+  if (Object.keys(args).length <= 2) return null;
+  return { op: 'update_record', fields: sent, ver: t.v, args };
+}
+async function ensureFolder() {
+  if (folder) return true;
+  if (!folderKey) { folderKey = newKey(); await persist(); }
+  try {
+    const res = await call('create_record', { type: 'Collection', kind: 'folder', name: FOLDER_NAME, home_id: 'native:root', facets: { tb_board: '1' }, reason: 'The task board keeps its cards here', idempotency_key: folderKey });
+    folder = ridOf(res); folderMade = true; mountBoardFeed(); persistSoon(0); return !!folder;
+  } catch (e) { noteFailure(e); return false; }
+}
+function noteFailure(e) {
+  const st = e && e.status, code = String(e && e.code || '');
+  if (READ_ONLY.test(code + ' ' + (e && e.message || ''))) { readOnly = true; return 'hold'; }
+  if (st === 'refused' && !TRANSIENT.has(code)) return 'refused';
+  online = false; return 'retry';
+}
+// The text fields a card's first save carries whether or not they were marked changed.
+const CREATE_TEXT = { t: 'name', desc: 'body', sm: 'summary' };
+const REUSED = /idempotency.{0,40}(reused|different request|conflict)|reused for different request/i;
+// Mark a field unsaved again at the card's current version, so the next save sends what is on screen now.
+function stillToSend(t, f) { t.dirty = t.dirty || {}; t.dirty[f] = Math.max(t.dirty[f] || 0, t.v || 0); }
+async function sendTask(t) {
+  // A pending first save is rebuilt on every attempt from what is on screen now (same key: if an earlier attempt
+  // reached Native, Native refuses the changed request and the board switches to updating the card it made).
+  if (t.p && t.p.op === 'create_record') { if (!t.ck && t.p.args && t.p.args.idempotency_key) t.ck = t.p.args.idempotency_key; t.p = null; }
+  if (!t.p) {
+    const b = buildTask(t); if (!b) return true;
+    if (b.op === 'create_record') { if (!t.ck) t.ck = newKey(); b.args.idempotency_key = t.ck; }
+    else b.args.idempotency_key = newKey();
+    t.p = b; await persist();
+  }
+  const p = t.p; if (!p) return true; inflight.add(t.l);
+  try {
+    const res = await call(p.op, p.args);
+    if (p.op === 'create_record') { t.made = true; t.r = ridOf(res) || t.r; t.ck = undefined; t.landed = undefined; remember(bodies, t.l, { md: p.args.body, dg: sha256(p.args.body), blen: p.args.body.length }); }
+    if (p.op === 'update_record' && p.args.body_set !== undefined) { remember(bodies, t.l, { md: p.args.body_set, dg: sha256(p.args.body_set), blen: p.args.body_set.length }); }
+    // A field counts as saved only if this save carried its newest version.
+    const before = Object.keys(t.dirty || {}).length;
+    for (const f of p.fields) if (t.dirty && t.dirty[f] <= p.ver) delete t.dirty[f];
+    // And only if what Native now has is what is on screen. Anything typed since goes in the next save.
+    if (p.op === 'create_record') { for (const [f, a] of Object.entries(CREATE_TEXT)) if ((t[f] ?? '') !== (p.args[a] ?? '')) stillToSend(t, f); }
+    if (p.op === 'update_record') {
+      if ('name' in p.args && (t.t || 'Untitled') !== p.args.name) stillToSend(t, 't');
+      if ('body_set' in p.args && t.desc !== undefined && t.desc !== p.args.body_set) stillToSend(t, 'desc');
+    }
+    if (t.p === p) t.p = null;
+    t.err = null; attempt = 0; online = true; readOnly = false;
+    if (isDirty(t)) scheduleSync(Object.keys(t.dirty).length < before || p.op === 'create_record' ? 0 : 2000);
+    return true;
+  } catch (e) {
+    const msg = String(e && e.code) + ' ' + String(e && e.message);
+    if (p.op === 'create_record' && REUSED.test(msg)) {
+      // An earlier attempt made the card. Keep everything on screen unsaved and wait for the board's read to give its id.
+      if (t.p === p) t.p = null; for (const f of Object.keys(CREATE_TEXT)) stillToSend(t, f);
+      if (t.r) { t.landed = undefined; t.ck = undefined; scheduleSync(0); } else t.landed = true;
+      online = true; return true;
+    }
+    const why = noteFailure(e);
+    const guard = p.op === 'update_record' && !!p.args.if_body_digest && /digest|precondition|body changed|changed since/i.test(msg);
+    if (guard) {
+      // Someone else changed the brief. What you typed stays on screen and is sent over theirs (Native keeps their
+      // version in the card's history). Never replaced by theirs.
+      if (t.p === p) t.p = null; bodies.delete(t.l); stillToSend(t, 'desc'); online = true; scheduleSync(0); return true;
+    }
+    if (why === 'refused') { t.err = (e && e.message) || 'Native refused this change.'; if (t.p === p) t.p = null; }
+    else if (e && e.status === 'error' && e.code === 'tool_not_dispatched' && t.p === p) t.p = null; // never sent: rebuild with the newest values
+    return false;
+  } finally { inflight.delete(t.l); persistSoon(0); }
+}
+async function sendComment1(c) {
+  const t = task(c.tl); if (!t || !t.r) return false;
+  if (sendingC.has(c.l)) return true; // already on its way (two syncs can overlap); the same key never makes two comments
+  sendingC.add(c.l);
+  try {
+    const res = await call('create_record', { type: 'Annotation', kind: 'comment', body: c.body, links: [{ target_id: t.r, relationship: 'part_of' }], facets: { tb_by: c.by || 'You' }, reason: c.by ? 'The agent’s reply, copied from its chat to the task board' : 'Comment on the task board', idempotency_key: c.key });
+    const i = outbox.indexOf(c); if (i >= 0) outbox.splice(i, 1);
+    const tr = threads.get(t.l) || [], id = ridOf(res) || c.l;
+    if (!tr.some((x) => x.id === id)) tr.push({ id, lid: c.l, body: c.body, at: c.at, by: c.by || 'You' });
+    remember(threads, t.l, tr);
+    online = true; readOnly = false; return true;
+  } catch (e) { noteFailure(e); return false; } finally { sendingC.delete(c.l); }
+}
+const sendingC = new Set();
+async function pump() {
+  syncTimer = 0;
+  if (!canCall() || !copyRead) return;
+  const due = [...tasks.values()].filter((t) => !inflight.has(t.l) && !t.err && !unborn(t) && (t.p || isDirty(t) || (!t.r && !t.made && !t.x)));
+  let failed = false;
+  if (due.some((t) => !t.r && !t.made) && !folder) { if (!(await ensureFolder())) failed = true; }
+  if (!failed) {
+    const res = await Promise.all(due.map(sendTask));
+    failed = res.includes(false);
+    for (const c of [...outbox]) if (!(await sendComment1(c))) { failed = true; break; }
+  }
+  if (failed || readOnly) { const ms = readOnly ? 15000 : RETRY[Math.min(attempt, RETRY.length - 1)]; attempt += 1; scheduleSync(ms); }
+  persistSoon(0); showStatus(); renderSoon();
+}
+
+// ---------- reading Native, in the background ----------
+let boardStatus = 'loading', boardRetry = null, setFolderFeed = null, setCardFeed = null, firstBoard = true;
+function rowToTask(row, t) {
+  const v = (k) => (row[k] === null || row[k] === undefined ? '' : String(row[k]));
+  const vals = { t: v('name'), sm: v('summary'), st: COL_OF[v('st')] ? v('st') : 'todo', due: v('due'), th: v('th'), rk: Number(v('rk')) || 0, ag: v('ag'), nt: v('nt'), na: Number(v('na')) || 0, ch: v('ch'), ho: v('ho'), lk: v('lk'), lt: v('lt'), lm: v('lm'), pl: v('pl'), sn: v('sn'), op: v('op'), fo: v('fo'), pk: v('pk') };
+  // A feed response captured before Desktop's acknowledgement can arrive after the save.
+  // Ignore that superseded assignment until the feed confirms the handoff or a newer update.
+  if(t.acceptedStamp && t.acceptedStamp===t.ho){
+    if(vals.ho===t.ho || vals.na>(t.na||0) || vals.st==='done' || Date.parse(vals.ho)>Date.parse(t.ho)) delete t.acceptedStamp;
+    else if(!t.dirty?.ho) return;
+  }
+  // the agent while the agent was still finishing): where the agent says the card stands wins.
+  if (vals.na > (t.na || 0) && t.dirty && 'st' in t.dirty && !inflight.has(t.l)) {
+    for (const k of ['st', 'rk', 'ho', 'pl', 'sn', 'op']) delete t.dirty[k];
+    if (t.p && t.p.op === 'update_record') t.p = null; // rebuilt from whatever is still unsaved
+  }
+  const previous=assignment(t), oldStamp=t.ho; for (const k of Object.keys(vals)) if (!(t.dirty && k in t.dirty) && !(k === 'sm' && t.dirty && 'desc' in t.dirty)) t[k] = vals[k];
+  if(previous!==assignment(t)){
+    if(t.delivery && t.delivery.before!==assignment(t)) delete t.delivery;
+    if(t.restedAt!==t.na) delete t.restedAt;
+    if(oldStamp!==t.ho) {delete t.turnKey;delete t.directUser;}
+  }
+  t.at = Math.max(t.at || 0, Number(row.at) || 0);
+}
+function onBoard(feed) {
+  const data = feed.status === 'ready' ? feed.result : (feed.data || feed.last);
+  boardStatus = feed.status; if (feed.status === 'ready') { online = true; }
+  if (!data) { showStatus(); return; }
+  const fresh = feed.status === 'ready' && !(data.cached || data.behind);
+  const rows = rowsOf(data);
+  const byR = new Map(), byL = new Map();
+  for (const t of tasks.values()) { if (t.r) byR.set(t.r, t); byL.set(t.l, t); }
+  const seenR = new Set();
+  for (const row of rows) {
+    const id = String(row.id); seenR.add(id);
+    let t = byR.get(id) || (row.l && byL.get(String(row.l)));
+    if (t && t.r && t.r !== id) continue;
+    if (!t) { t = { l: row.l ? String(row.l) : id, r: id, made: true, at: 0 }; tasks.set(t.l, t); }
+    if (!t.r) { t.r = id; t.made = true; t.landed = undefined; t.ck = undefined; if (isDirty(t)) scheduleSync(0); }
+    const before = t.st + '|' + t.na;
+    if (inflight.has(t.l) && !fresh) continue;
+    rowToTask(row, t);
+    if (!firstBoard && before !== t.st + '|' + t.na && (t.st === 'you' || t.st === 'done')) flashL = t.l;
+  }
+  if (fresh && !data.truncated) {
+    more = 0;
+    for (const t of [...tasks.values()]) if (t.r && !seenR.has(t.r) && !t.p && !isDirty(t) && !inflight.has(t.l) && t.l !== sel) tasks.delete(t.l);
+    // Archived before its first save, and a full read shows Native never made it: nothing left to send.
+    const lids = new Set(rows.map((r) => String(r.l || '')));
+    for (const t of tasks.values()) if (t.x && !t.r && t.ck && !t.p && !inflight.has(t.l) && !lids.has(t.l)) t.ck = undefined;
+  }
+  firstBoard = false;
+  if (!window.__tb.marks.reconciled && feed.status === 'ready') mark('reconciled');
+  persistSoon(); renderSoon(); showStatus();
+}
+function onBody(l, feed) {
+  if (feed.status !== 'ready') return;
+  const row = rowsOf(feed.result)[0]; const t = task(l); if (!t || !row) return;
+  const md = String(row.body || ''); const blen = Number(row.blen) || md.length;
+  remember(bodies, l, { md, dg: blen <= 60000 ? sha256(md) : null, blen });
+  const fresh = !(feed.result && (feed.result.cached || feed.result.behind));
+  if (!(t.dirty && 'desc' in t.dirty) && (fresh || md === t.desc)) t.desc = undefined;
+  if (sel === l) drawPanel(false);
+  persistSoon(); scheduleSync(0);
+}
+function onThread(l, feed) {
+  if (feed.status !== 'ready') return;
+  const t = task(l); if (!t) return;
+  const rows = rowsOf(feed.result).map((r) => ({ id: String(r.id), body: String(r.body || ''), at: Number(r.at) || 0, by: r.by ? String(r.by) : '' }));
+  for (const r of rows) { const o = outbox.find((c) => c.tl === l && c.body === r.body); if (o && /^you$/i.test(r.by)) outbox.splice(outbox.indexOf(o), 1); }
+  remember(threads, l, rows);
+  if (sel === l) drawPanel(false);
+  persistSoon();
+}
+function wantCard(t) { if (setCardFeed) setCardFeed(t && t.r ? { l: t.l, r: t.r } : null); }
+let mountBoardFeed = () => {};
+function startFeeds() {
+  const P = kit && kit.preact;
+  if (!P || typeof P.useQueryFeed !== 'function') { boardStatus = 'none'; return; }
+  const { render: prender, useQueryFeed, useEffect, useState } = P;
+  const mk = (C, props) => (P.h ? P.h(C, props) : P.html`<${C} ...${props} />`);
+  const txt = (v) => ({ type: 'text', value: String(v) });
+  function Board({ f }) {
+    const feed = useQueryFeed({ sql: SQL_BOARD, params: [txt(f)] });
+    boardRetry = feed.retry;
+    useEffect(() => { onBoard(feed); }, [feed.status, feed.result, feed.data, feed.last]);
+    return null;
+  }
+  function FindFolder() {
+    const feed = useQueryFeed({ sql: SQL_FOLDER, params: [] });
+    useEffect(() => { if (feed.status === 'ready') { const row = rowsOf(feed.result)[0]; if (row && row.id && folder !== String(row.id)) { folder = String(row.id); setFolderFeed && setFolderFeed(folder); persistSoon(); } if (!row) boardStatus = 'ready'; showStatus(); } }, [feed.status, feed.result]);
+    return null;
+  }
+  function Card({ l, r }) {
+    const b = useQueryFeed({ sql: SQL_BODY, params: [txt(r)] });
+    const th = useQueryFeed({ sql: SQL_THREAD, params: [txt(r)] });
+    useEffect(() => { onBody(l, b); }, [b.status, b.result]);
+    useEffect(() => { onThread(l, th); }, [th.status, th.result]);
+    return null;
+  }
+  function Feeds() {
+    const [f, setF] = useState(folder); setFolderFeed = setF;
+    const [card, setCard] = useState(sel && task(sel) && task(sel).r ? { l: sel, r: task(sel).r } : null); setCardFeed = setCard;
+    return [f ? mk(Board, { key: 'b' + f, f }) : null, mk(FindFolder, { key: 'ff' }), card ? mk(Card, { key: 'c' + card.r, l: card.l, r: card.r }) : null];
+  }
+  mountBoardFeed = () => { if (setFolderFeed) setFolderFeed(folder); };
+  const root = $('feeds');
+  prender(mk(Feeds, {}), root);
+  addEventListener('pagehide', () => prender(null, root), { once: true });
+}
+
+// ---------- status line ----------
+// One status, and it is true. The sidebar says "Synced with Native" only when Native has everything on screen. While
+// changes are on their way it says "Saving…" and keeps sending in the background: no offline banner, no counts.
+// The header speaks only when Native refused a change outright, which is the one thing the person can act on.
+function showStatus() {
+  const el = $('status'), foot = $('sfoot');
+  const waiting = [...tasks.values()].some((t) => !unborn(t) && (t.p || isDirty(t) || t.landed || (!t.r && !t.made && !t.x))) || outbox.length > 0;
+  const refused = [...tasks.values()].find((t) => t.err);
+  const synced = copyRead && !waiting && !refused && canCall() && (boardStatus === 'ready' || boardStatus === 'none');
+  const fk = synced ? 'ok' : waiting || !copyRead ? 'saving' : 'wait';
+  if (foot && foot.dataset.k !== fk) {
+    foot.dataset.k = fk; foot.classList.toggle('busy', !synced);
+    foot.textContent = synced ? 'Synced with Native' : waiting || !copyRead ? 'Saving…' : 'Connecting to Native…';
+  }
+  let msg = '', tip = '';
+  if (refused) { msg = 'Couldn’t save “' + (refused.t || 'Untitled') + '”'; tip = refused.err; }
+  const key = msg;
+  if (el.dataset.k === key) return; el.dataset.k = key;
+  el.className = 'status' + (msg ? ' err' : ''); el.title = tip; el.replaceChildren();
+  if (!msg) return;
+  el.append(msg);
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Try again';
+  b.onclick = () => { for (const t of tasks.values()) t.err = null; if (boardRetry) boardRetry(); nudge(); showStatus(); };
+  el.append(' ', b);
+}
+setInterval(showStatus, 1500);
+setInterval(() => { if (sel) drawPanel(false); }, 20000);
+
+// ---------- start ----------
+async function start() {
+  // Ask for the device copy at once; kit.ready and the copy race a short timer so a slow host never blanks the board.
+  let saved = null;
+  if (kit) { try { await Promise.race([kit.ready, new Promise((r) => setTimeout(r, 1500))]); } catch {} }
+  mark('kitReady');
+  if (kit && typeof kit.createAppState === 'function' && nat.appState) {
+    store = kit.createAppState({ schema: 'taskboard.v1', mergeData });
+    storeKind = 'device';
+    try { saved = await Promise.race([store.load(), new Promise((r) => setTimeout(() => r('slow'), 1200))]); } catch { saved = null; }
+    if (saved === 'slow') {
+      saved = null;
+      // Until the copy is read, nothing overwrites it: it may hold the only copy of unsent work.
+      // Cards already in Native can't be edited, and nothing is sent, until then (or 20 s pass with no answer).
+      const ready = () => { clearTimeout(late); if (copyRead) return; copyRead = loadedCopy = true; if (sel) drawPanel(true); persistSoon(0); nudge(); showStatus(); };
+      const late = setTimeout(ready, 20000);
+      store.load().then((v) => { if (!copyRead && v && v.data) { absorb(v.data); render(); } }, () => {}).finally(ready);
+    } else copyRead = loadedCopy = true;
+  } else copyRead = loadedCopy = true;
+  mark('loaded');
+  if (saved && saved.data) absorb(saved.data);
+  render();
+  mark('firstPaint');
+  if (sel && task(sel)) { openCard(sel); switchChatOf(sel); }
+  requestAnimationFrame(() => { mark('painted'); setTimeout(() => mark('interactive'), 0); });
+  startFeeds();
+  initSessions();
+  showStatus();
+  scheduleSync(300);
+}
+window.__tb.api = { handOff, pick, openPicker, closePicker, promptFor, stopAgent, updateOf, commentHtml, get trouble() { return trouble; }, openCard, closeCard, newTask, tasks, render, pack, flush: () => persist(), get folder() { return folder; }, get sel() { return sel; } };
+start();
+</script></body></html>
+
