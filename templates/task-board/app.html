@@ -450,7 +450,7 @@ const SQL_BOARD = 'SELECT r.id, substr(r.name, 1, 300) AS name, substr(r.summary
   + ' GROUP BY r.id, r.name, r.summary, r.last_activity_at_ms ORDER BY r.last_activity_at_ms DESC, r.id ASC LIMIT 2000';
 // Native can restrict staging to one record when each facet lookup is
 // tied to that id. A grouped join would still stage the wider workspace.
-const SQL_ONE = 'SELECT r.id, substr(r.name, 1, 300) AS name, substr(r.summary, 1, 200) AS summary, r.last_activity_at_ms AS at, '
+const SQL_ONE = 'SELECT r.id, r.updated_at AS modified, substr(r.name, 1, 300) AS name, substr(r.summary, 1, 200) AS summary, r.last_activity_at_ms AS at, '
   + Object.entries(F).map(([k,key]) => "(SELECT MAX(substr(f.value, 1, 300)) FROM facet_values f WHERE f.record_id = r.id AND f.key = '" + key + "') AS " + k).join(', ')
   + " FROM records r WHERE r.id = ?1 AND r.home_id = ?2 AND r.type = 'WorkItem' AND r.kind = 'task' AND r.deleted_at IS NULL AND r.archived = 0 LIMIT 1";
 const SQL_BODY = 'SELECT id, substr(body, 1, 60000) AS body, length(body) AS blen FROM records WHERE id = ?1 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1';
@@ -967,6 +967,7 @@ function commentHtml(c, shown, you) {
 // conv: the card already has a conversation; then, unless the agent has a plan to show, its thread says who has it.
 // While it waits: Start an agent (Native Desktop) and Copy instructions (anywhere). An agent that stopped says why.
 function workHtml(t, conv) {
+  if (t.st==='you' && t.nt===startNote) return '<div class="p-work wait" role="status"><span>'+esc(startNote)+'</span></div>';
   const label = activity(t);
   if (label) return '<div class="p-work wait" role="status"><span>' + esc(label) + '</span></div>';
   if (t.st !== 'agent') return '';
@@ -1024,6 +1025,7 @@ function drawPanel(full) {
   const hand = $('pHand');
   hand.textContent = t.st === 'agent' ? (t.ag ? t.ag + ' is on it' : 'Waiting for an agent') : (t.st === 'todo' ? 'Hand to agent' : 'Hand back to agent');
   hand.disabled = t.st === 'agent'; hand.hidden = t.st === 'agent';
+  if (t.st==='you' && t.nt===startNote && !t.delivery) hand.textContent='Try again';
   $('pStop').hidden = t.st !== 'agent'; $('pStop').textContent = t.ag ? 'Stop' : 'Take back';
   drawLaunch(t);
   hand.className = 'btn' + (t.st === 'you' || t.st === 'done' ? ' ghost' : '');
@@ -1035,7 +1037,7 @@ function drawPanel(full) {
   items.sort((a, b2) => b2.at - a.at); // latest comment first
   const conv = items.length > 0, tr = trouble.get(t.l);
   const mk = Math.floor(Date.now() / 20000); // "3 min ago" moves on: the clock tick below redraws when this changes
-  drawChatTools(t); const wk = activity(t) + '|' +  t.st + '|' + t.ag + '|' + t.fo + '|' + t.pl + '|' + t.sn + '|' + t.ho + '|' + conv + '|' + sessionsReady() + '|' + (tr ? tr.kind + tr.text : '') + '|' + mk;
+  drawChatTools(t); const wk = (t.nt===startNote) + '|' + activity(t) + '|' +  t.st + '|' + t.ag + '|' + t.fo + '|' + t.pl + '|' + t.sn + '|' + t.ho + '|' + conv + '|' + sessionsReady() + '|' + (tr ? tr.kind + tr.text : '') + '|' + mk;
   if ($('pWork').dataset.k !== wk || full) { $('pWork').dataset.k = wk; $('pWork').innerHTML = workHtml(t, conv); }
   const dk = t.st + '|' + t.ag + '|' + t.lk + '|' + t.lt + '|' + t.lm + '|' + t.op + '|' + t.pk;
   if ($('pDeliv').dataset.k !== dk || full) { $('pDeliv').dataset.k = dk; $('pDeliv').innerHTML = delivHtml(t); }
@@ -1119,10 +1121,12 @@ function assignment(t) {
 function nextStamp(t) {
     return new Date(Math.max(Date.now(), (Date.parse(t.ho || "") || 0) + 1)).toISOString();
 }
+const startNote = 'The agent couldn’t open this card. No work started.';
 function withRequest(text, stamp, key) {
     return text + "\n\n[Card request " + stamp + " " + key + "]\n" +
         "Before changing the card, read it again. Only update this assignment while tb_status is agent and tb_handoff equals " + stamp +
         ". Use if_unmodified_since from that read. If reassigned or stopped, leave the card alone. " +
+        "If you cannot verify this card before starting, report that no work started and end your reply with [Card not started " + stamp + " " + key + "]. Do not use that line for a pause or for work already in progress. " +
         "Only hand back after all helpers finish or you need a decision. If the card update fails, end your final reply with [Card ready " + stamp + "]. Use this only for the final result or a decision. Never add it while waiting for helpers. If Native still shows an earlier assignment, wait for it to catch up before making changes. Never overwrite a newer assignment.";
 }
 function userMessage(items) {
@@ -1153,6 +1157,14 @@ function currentReply(t, items, status) {
     const request = requestIn(user);
     if (request && (request[0] !== t.ho || (t.turnKey && request[1] !== t.turnKey)))
         return;
+    // A failed start belongs to the latest board request only. A later
+    // user message (including a direct retry) invalidates the old failure.
+    const textOnly = reply.text.trim().replace(/\*\*/g, '').replace(/’/g, "'");
+    if (request && !reply.truncated && (
+        textOnly.endsWith('[Card not started ' + t.ho + ' ' + request[1] + ']') ||
+        /^I couldn't reach this card in its workspace\.\s+No work started\.(?:\s|$)/.test(textOnly))) {
+      return { id:reply.id, failedStart:true, text:startNote };
+    }
     if (!explicit) return;
     const text = reply.text.trimEnd().slice(0, -marker.length).trim();
     return { ...reply, text: text || "Ready for review." };
@@ -1185,6 +1197,7 @@ function activity(t) {
   const target = chatTarget(t);
   if (target?.kind !== 'session') return '';
   const sm = (sessionsReady() && sessions.state().sessions || []).find(x=>x.id===target.target.sessionId && x.hostId===target.target.hostId);
+  if (t.st==='agent' && failedMessage(t)) return 'The agent couldn’t open this card. Checking its status…';
   if (t.st==='you' && WORKING.test(sm?.status || '')) return 'Chat active';
   if (t.st!=='agent' || trouble.has(t.l)) return '';
   if (!sessionsReady()) return 'Connecting to Desktop…';
@@ -1430,7 +1443,7 @@ function findCard(t) {
 const cardRef = (t) => t.r ? ' (record ' + t.r + ')' : '. ' + findCard(t).replace(' wherever <card id> appears below', ' for the card');
 // What the agent is told. started: the board set tb_agent and tb_chat itself, so the agent leaves them alone.
 function cardCheck(t) {
-  return "Before starting work, read this exact card in the board’s workspace with records_read.get_record using ids. Check the full record ID and the board folder below. Use only that same connection for the task, including all notes and comments. Never choose a workspace by recency or a card by title. If you cannot verify the card, stop before doing any work or writing anywhere. Reply in this chat with “I couldn’t reach this card in its workspace. No work started.”" +
+  return "Before starting work, read this exact card in the board’s workspace with records_read.get_record using ids. If the read times out or is interrupted, wait 3 seconds and retry the same ID once. If needed, wait 10 seconds and try once more. Do not retry an access refusal. Check the full record ID and the board folder below. Use only that same connection for the task, including all notes and comments. Never choose a workspace by recency or a card by title. If you cannot verify the card, stop before doing any work or writing anywhere. Reply in this chat with “I couldn’t reach this card in its workspace. No work started.”" +
     (folder ? " Board folder ID: " + folder + "." : " Verify the board card’s tb_lid: " + t.l + ".") +
     (t.r ? " Card ID: " + t.r + "." : " Use the exact lookup below before proceeding.");
 }
@@ -1570,8 +1583,18 @@ function readTimeline(f) {
   if (t.st==='you' && !t.delivery) return;
   setTrouble(f.l,tr);
   const m=replyFor(f);
+  if (f.failed !== (m?.failedStart ? m.id : null)) {
+    const pending = checks.get(t.l);
+    if (pending && pending.signal==='start:'+f.failed && !m?.failedStart) checks.delete(t.l);
+    f.failed = m?.failedStart ? m.id : null;
+    renderSoon();
+  }
   if (!m || f.scheduled!==m.id) { clearTimeout(f.timer); f.timer=0; f.scheduled=''; }
-  if (!m || f.relayed===m.id || f.timer || f.reading) return;
+  if (m?.failedStart) {
+    requestCheck(t,'start:'+m.id);
+    return;
+  }
+  if (!m || f.relayed===m.id || f.timer || f.reading || firstBoard) return;
   f.scheduled=m.id;
   f.timer=setTimeout(()=>{f.timer=0; relay(f);},Number(window.__tbRelayWait)||8000);
 }
@@ -1585,7 +1608,7 @@ function replyFor(f) {
 const SQL_STATUS="SELECT f.value, r.updated_at AS modified, h.value AS handoff, c.value AS chat FROM facet_values f JOIN records r ON r.id=f.record_id LEFT JOIN facet_values h ON f.record_id=h.record_id AND h.key='tb_handoff' LEFT JOIN facet_values c ON f.record_id=c.record_id AND c.key='tb_chat' WHERE f.record_id=?1 AND f.key = 'tb_status'";
 async function relay(f) {
   const m0=replyFor(f), t=task(f.l);
-  if(!m0 || f.scheduled!==m0.id || f.reading || !t.r || !canCall() || !copyRead) return;
+  if(!m0 || m0.failedStart || f.scheduled!==m0.id || f.reading || !t.r || !canCall() || !copyRead) return;
   let said=null,modified;
   f.reading=true;
   try {
@@ -1639,9 +1662,10 @@ const WORKING=/^(running|starting|busy|working|thinking)$/i;
 let rotation=0,rotatedAt=0;
 function watchAgents() {
   if(!sessionsReady() || !copyRead) return;
-  if(firstBoard) return;
+  if(boardBlocked()) return;
   const want=new Map(), list=[];
   for(const t of live()){
+    if(firstBoard && (t.delivery || !t.r || t.st!=='agent')) continue;
     if(t.delivery && !valid(t,t.delivery)) delete t.delivery;
     if (t.delivery?.launch) { checkStart(t); continue; }
     const c=chatTarget(t); if(c?.kind!=='session')continue;
@@ -2040,7 +2064,8 @@ function requestCheck(t, signal) {
   if (!t?.r || t.x || t.st !== 'agent' || !t.ho || !folder || t.delivery || !canCall()) return;
   const old = checks.get(t.l), binding = assignment(t);
   if (old && old.t === t && old.binding === binding && old.folder === folder && old.id === t.r) {
-    if (old.stopped || old.signal === signal || signal === 'idle') return;
+    if (old.stopped || old.signal === signal || signal === 'idle' ||
+        (old.signal.startsWith('start:') && failedMessage(t))) return;
     old.signal = signal;
     old.tries = 0;
     old.due = Math.min(old.due,Date.now()+750);
@@ -2059,6 +2084,12 @@ function observeChats() {
     else if (checks.get(t.l)?.signal === 'idle') checks.delete(t.l);
   }
 }
+function failedMessage(t) {
+  const tg = chatTarget(t);
+  if (tg?.kind !== 'session') return;
+  const f = follows.get(sessionKey(tg.target));
+  if (f?.l === t.l && f.failed && f.binding === assignment(t)) return f;
+}
 function stillCurrent(c) {
   const t = c.t;
   return checks.get(t.l) === c && task(t.l) === t && t.r === c.id && folder === c.folder &&
@@ -2067,6 +2098,27 @@ function stillCurrent(c) {
 function canRecover(c) {
   const t = c.t;
   return stillCurrent(c) && copyRead && !t.p && !inflight.has(t.l) && !isDirty(t) && !t.err;
+}
+// Only the board writes this status. The agent that could not verify its
+// workspace must not write anything. Recheck the live turn after the read.
+const returnedStarts = new WeakMap();
+async function returnStart(c,row,version) {
+  const t=c.t, f=failedMessage(t);
+  if (!f || !row.modified || !row.ch || row.ag!==t.ag || !awake() ||
+      Number(row.na||0) >= Date.parse(t.ho) || f.reading || !canRecover(c)) return;
+  const m=replyFor(f);
+  if (!m?.failedStart || m.id!==f.failed || c.signal!=='start:'+m.id) return;
+  const back=c.back || (c.back={st:'you',nt:startNote,na:Date.now(),rk:rankFor('you'),pl:'',sn:'',op:'',pk:''});
+  f.reading=true;
+  try {
+    await call('update_record',{id:c.id,if_unmodified_since:row.modified,
+      reason:'Return the card because the agent could not open it and no work started.',
+      facets:facetsOf(back,Object.keys(back)),
+      idempotency_key:keyFor('start-failed|'+c.id+'|'+t.ho+'|'+m.id+'|'+row.modified)});
+    if (!canRecover(c) || t.v!==version || replyFor(f)?.id!==m.id) return;
+    returnedStarts.set(t,{ho:t.ho,at:Number(row.at)});
+    Object.assign(t,back); flashL=t.l; persistSoon(0); renderSoon();
+  } finally { f.reading=false; }
 }
 async function checkCard() {
   if (readingCard || !awake()) return;
@@ -2080,8 +2132,7 @@ async function checkCard() {
   c.due = Infinity;
   let deadline;
   try {
-    // A bridge that never answers must not hold up the next card. Nothing
-    // writes to Native here, and a late result cannot win the race twice.
+    // A delayed read must not block other cards or trigger a late write.
     const data = await Promise.race([
       call('query_sql',{sql:SQL_ONE,parameters:[c.id,c.folder]}),
       new Promise(resolve=>{ deadline = setTimeout(()=>resolve(null),15000); })
@@ -2091,6 +2142,10 @@ async function checkCard() {
     const row = rowsOf(data)[0];
     if (!row || row.id !== c.id || row.ho !== t.ho || (row.ch || '') !== (t.ch || '') ||
         (row.l && row.l !== t.l) || !Number(row.at) || Number(row.at) < (previous || 0)) return;
+    if (row.st === 'agent' && c.signal.startsWith('start:')) {
+      await returnStart(c,row,version);
+      return;
+    }
     if (row.st !== 'you' && row.st !== 'done') return;
     confirmedAt.set(t,Number(row.at));
     rowToTask(row,t);
@@ -2172,7 +2227,9 @@ function onBoard(feed) {
     const before = t.st + '|' + t.na;
     if (!fresh && (inflight.has(t.l) || t.at)) continue;
     if ((Number(row.at) || 0) < (confirmedAt.get(t) || 0)) continue;
-    if (fresh && Number(row.at)) confirmedAt.set(t,Number(row.at));
+    const returned=returnedStarts.get(t);
+    if (returned && row.st==='agent' && row.ho===returned.ho && Number(row.at)<=returned.at) continue;
+    if (fresh && Number(row.at)) { confirmedAt.set(t,Number(row.at)); returnedStarts.delete(t); }
     rowToTask(row, t);
     if (!firstBoard && before !== t.st + '|' + t.na && (t.st === 'you' || t.st === 'done')) flashL = t.l;
   }
