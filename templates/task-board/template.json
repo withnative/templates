@@ -5,6 +5,6 @@
   "source": "app.html",
   "runtime": "native.html.v1",
   "package": "ai.withnative.templates.taskboard",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "declaration": { "contract": "native.app.v2", "needs": [], "effects": [] }
 }
