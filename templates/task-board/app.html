@@ -448,6 +448,11 @@ const SQL_BOARD = 'SELECT r.id, substr(r.name, 1, 300) AS name, substr(r.summary
   + " FROM records r LEFT JOIN facet_values f ON f.record_id = r.id AND f.key IN (" + FKEYS.map((k) => "'" + k + "'").join(', ') + ")"
   + " WHERE r.home_id = ?1 AND r.type = 'WorkItem' AND r.kind = 'task' AND r.deleted_at IS NULL AND r.archived = 0"
   + ' GROUP BY r.id, r.name, r.summary, r.last_activity_at_ms ORDER BY r.last_activity_at_ms DESC, r.id ASC LIMIT 2000';
+// Native can restrict staging to one record when each facet lookup is
+// tied to that id. A grouped join would still stage the wider workspace.
+const SQL_ONE = 'SELECT r.id, substr(r.name, 1, 300) AS name, substr(r.summary, 1, 200) AS summary, r.last_activity_at_ms AS at, '
+  + Object.entries(F).map(([k,key]) => "(SELECT MAX(substr(f.value, 1, 300)) FROM facet_values f WHERE f.record_id = r.id AND f.key = '" + key + "') AS " + k).join(', ')
+  + " FROM records r WHERE r.id = ?1 AND r.home_id = ?2 AND r.type = 'WorkItem' AND r.kind = 'task' AND r.deleted_at IS NULL AND r.archived = 0 LIMIT 1";
 const SQL_BODY = 'SELECT id, substr(body, 1, 60000) AS body, length(body) AS blen FROM records WHERE id = ?1 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1';
 const SQL_THREAD = "SELECT r.id, substr(r.body, 1, 8000) AS body, r.created_at_ms AS at, f.value AS by FROM links l JOIN records r ON r.id = l.source_id LEFT JOIN facet_values f ON f.record_id = r.id AND f.key = 'tb_by' WHERE l.target_id = ?1 AND l.relationship = 'part_of' AND r.type = 'Annotation' AND r.deleted_at IS NULL ORDER BY r.created_at_ms ASC, r.id ASC LIMIT 200";
 window.__tb = { SQL_FOLDER, SQL_BOARD, SQL_BODY, SQL_THREAD, marks: {} };
@@ -1393,10 +1398,10 @@ let sessions = null, cat = null;
 function initSessions() {
   if (sessions || !kit || typeof kit.createAgentSessions !== 'function') return;
   try { sessions = kit.createAgentSessions({}); } catch { sessions = null; return; }
-  const onState = () => { if (sessionsReady() && !cat) loadCatalog(); watchAgents(); renderSoon(); if (sel) drawPanel(false); };
+  const onState = () => { if (sessionsReady() && !cat) loadCatalog(); observeChats(); watchAgents(); renderSoon(); if (sel) drawPanel(false); };
   try { sessions.subscribe(onState); } catch {}
   onState();
-  addEventListener('pagehide', () => { try { sessions.dispose(); } catch {} });
+  addEventListener('pagehide', e => { if (!e.persisted) { try { sessions.dispose(); } catch {} } });
 }
 function sessionsReady() { try { return !!sessions && sessions.state().status === 'ready'; } catch { return false; } }
 let catLoading = null;
@@ -1633,7 +1638,8 @@ function sessionOf(id) { try { return (sessions.state().sessions || []).find((x)
 const WORKING=/^(running|starting|busy|working|thinking)$/i;
 let rotation=0,rotatedAt=0;
 function watchAgents() {
-  if(!sessionsReady() || !copyRead || firstBoard) return;
+  if(!sessionsReady() || !copyRead) return;
+  if(firstBoard) return;
   const want=new Map(), list=[];
   for(const t of live()){
     if(t.delivery && !valid(t,t.delivery)) delete t.delivery;
@@ -1666,7 +1672,7 @@ function watchAgents() {
     })).then(r=>{if(!r?.ok)retire();else if(follows.get(key)===f)f.dispose=r.value.dispose;else r.value.dispose();},retire);
   }
 }
-setInterval(()=>{if(sessionsReady() && !document.hidden)watchAgents();},10000);
+setInterval(()=>{if (sessionsReady() && !document.hidden) { observeChats(); watchAgents(); }},10000);
 addEventListener('pageshow',watchAgents);
 addEventListener('online',watchAgents);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)watchAgents();});
@@ -1987,6 +1993,142 @@ async function pump() {
 
 // ---------- reading Native, in the background ----------
 let boardStatus = 'loading', boardRetry = null, setFolderFeed = null, setCardFeed = null, firstBoard = true;
+// Let the kit handle short interruptions. Renew only a stalled read, after
+// its retry window. Leave healthy subscriptions and the saved board alone.
+const stoppedRead = /^(scope_changed|access_denied|forbidden|unauthorized|unauthenticated|auth_required|http_401|http_403|undeclared|query_refused|refused|invalid_sql|unknown_table|watch_limit|resource_exhausted|result_too_large|too_large)$/i;
+const currentRead = f => f.status === 'ready' && !f.result.cached && !f.result.behind;
+const blockedRead = f => f.status === 'unsupported' || stoppedRead.test(f.error?.code || '');
+const readWatches = new Map();
+const boardBlocked = () => blockedRead(readWatches.get('board')?.feed || {});
+let readPause = false, lastWake = 0, boardSeen = 0;
+function awake() { return !readPause && !document.hidden && navigator.onLine !== false; }
+function watchRead(key, feed) {
+  let w = readWatches.get(key);
+  if (!w) { w = { tries:0, due:0 }; readWatches.set(key,w); }
+  w.feed = feed;
+  if (currentRead(feed) || blockedRead(feed)) { w.tries = w.due = 0; return; }
+  if (!w.due) w.due = Date.now() + (feed.notice === 'failed' ? 4000 : 16000);
+}
+function recoverReads() {
+  if (!awake()) return;
+  const now = Date.now();
+  for (const w of readWatches.values()) {
+    const f = w.feed;
+    if (!w.due || now < w.due || f.error?.retrying || typeof f.retry !== 'function') continue;
+    if (now - (w.last || 0) < 12000) continue;
+    w.last = now;
+    w.due = now + Math.min(120000, 20000 * 2 ** Math.min(w.tries++,3));
+    f.retry();
+    break; // stagger subscriptions after an outage
+  }
+}
+
+// An idle chat is a reason to check, never a reason to move a card.
+// One direct read at a time, for this record in this folder only. A quiet,
+// healthy board does no extra reads. A new assignment invalidates old work.
+const checks = new Map(), confirmedAt = new WeakMap();
+let readingCard = false, checkTimer = 0;
+function checkLater() {
+  clearTimeout(checkTimer);
+  if (!awake() || readingCard || !checks.size) return;
+  let next = Infinity;
+  for (const c of checks.values()) next = Math.min(next,c.due);
+  if (Number.isFinite(next)) checkTimer = setTimeout(checkCard,Math.max(0,next-Date.now()));
+}
+function requestCheck(t, signal) {
+  if (boardBlocked()) return;
+  if (!t?.r || t.x || t.st !== 'agent' || !t.ho || !folder || t.delivery || !canCall()) return;
+  const old = checks.get(t.l), binding = assignment(t);
+  if (old && old.t === t && old.binding === binding && old.folder === folder && old.id === t.r) {
+    if (old.stopped || old.signal === signal || signal === 'idle') return;
+    old.signal = signal;
+    old.tries = 0;
+    old.due = Math.min(old.due,Date.now()+750);
+  } else checks.set(t.l,{t,binding,id:t.r,folder,signal,tries:0,due:Date.now()+750});
+  checkLater();
+}
+function observeChats() {
+  if (!awake() || !sessionsReady() || boardBlocked()) return;
+  const idle = new Set();
+  for (const s of sessions.state().sessions || []) if (s.status==='idle') idle.add(s.hostId+'/'+s.id);
+  if (!idle.size && !checks.size) return;
+  for (const t of tasks.values()) {
+    if (t.st !== 'agent' || !t.ch || t.x) continue;
+    const match = /^session:([^/]+)\/[^/]+\/(.+)$/.exec(t.ch);
+    if (match && idle.has(match[1]+'/'+match[2])) requestCheck(t,'idle');
+    else if (checks.get(t.l)?.signal === 'idle') checks.delete(t.l);
+  }
+}
+function stillCurrent(c) {
+  const t = c.t;
+  return checks.get(t.l) === c && task(t.l) === t && t.r === c.id && folder === c.folder &&
+    !t.x && !t.delivery && t.st === 'agent' && assignment(t) === c.binding;
+}
+function canRecover(c) {
+  const t = c.t;
+  return stillCurrent(c) && copyRead && !t.p && !inflight.has(t.l) && !isDirty(t) && !t.err;
+}
+async function checkCard() {
+  if (readingCard || !awake()) return;
+  const c = [...checks.values()].find(x=>x.due<=Date.now());
+  if (!c) return checkLater();
+  const t = c.t;
+  if (!stillCurrent(c) || boardBlocked()) { checks.delete(t.l); return checkLater(); }
+  if (!canRecover(c)) { c.due = Date.now()+3000; return checkLater(); }
+  const version = t.v, previous = confirmedAt.get(t);
+  readingCard = true;
+  c.due = Infinity;
+  let deadline;
+  try {
+    // A bridge that never answers must not hold up the next card. Nothing
+    // writes to Native here, and a late result cannot win the race twice.
+    const data = await Promise.race([
+      call('query_sql',{sql:SQL_ONE,parameters:[c.id,c.folder]}),
+      new Promise(resolve=>{ deadline = setTimeout(()=>resolve(null),15000); })
+    ]);
+    if (!canRecover(c) || boardBlocked() || version !== t.v || confirmedAt.get(t) !== previous) return;
+    if (!data || data.cached || data.behind || data.truncated) return;
+    const row = rowsOf(data)[0];
+    if (!row || row.id !== c.id || row.ho !== t.ho || (row.ch || '') !== (t.ch || '') ||
+        (row.l && row.l !== t.l) || !Number(row.at) || Number(row.at) < (previous || 0)) return;
+    if (row.st !== 'you' && row.st !== 'done') return;
+    confirmedAt.set(t,Number(row.at));
+    rowToTask(row,t);
+    flashL = t.l;
+    persistSoon(); renderSoon();
+  } catch (err) {
+    if (stoppedRead.test(err?.code || '')) c.stopped = true;
+  } finally {
+    clearTimeout(deadline);
+    readingCard = false;
+    if (checks.get(t.l) === c) {
+      if (!stillCurrent(c)) checks.delete(t.l);
+      else if (!c.stopped && c.due === Infinity) c.due = Date.now()+[2500,10000,45000,120000][Math.min(c.tries++,3)];
+    }
+    checkLater();
+  }
+}
+function wakeReads() {
+  if (!awake() || Date.now()-lastWake < 1500) return;
+  lastWake = Date.now();
+  // A previously healthy stream can miss a change during sleep without
+  // reporting an error. Reconnect once on return after a long silence.
+  const w = readWatches.get('board');
+  if (w && currentRead(w.feed) && lastWake - Math.max(boardSeen,w.last || 0) >= 60000) {
+    w.last = lastWake;
+    w.feed.retry();
+  } else recoverReads();
+  for (const [l,c] of checks) {
+    if (!stillCurrent(c)) checks.delete(l);
+    else if (!c.stopped && Number.isFinite(c.due)) c.due = Math.min(c.due,lastWake+750);
+  }
+  observeChats(); checkLater();
+}
+document.addEventListener('visibilitychange',wakeReads);
+addEventListener('online',wakeReads);
+addEventListener('pagehide',()=>{ readPause = true; clearTimeout(checkTimer); checks.clear(); });
+addEventListener('pageshow',e=>{ readPause = false; if (e.persisted) wakeReads(); });
+
 function rowToTask(row, t) {
   const v = (k) => (row[k] === null || row[k] === undefined ? '' : String(row[k]));
   const vals = { t: v('name'), sm: v('summary'), st: COL_OF[v('st')] ? v('st') : 'todo', due: v('due'), th: v('th'), rk: Number(v('rk')) || 0, ag: v('ag'), nt: v('nt'), na: Number(v('na')) || 0, ch: v('ch'), ho: v('ho'), lk: v('lk'), lt: v('lt'), lm: v('lm'), pl: v('pl'), sn: v('sn'), op: v('op'), fo: v('fo'), pk: v('pk') };
@@ -2010,10 +2152,13 @@ function rowToTask(row, t) {
   t.at = Math.max(t.at || 0, Number(row.at) || 0);
 }
 function onBoard(feed) {
-  const data = feed.status === 'ready' ? feed.result : (feed.data || feed.last);
-  boardStatus = feed.status; if (feed.status === 'ready') { online = true; }
-  if (!data) { showStatus(); return; }
-  const fresh = feed.status === 'ready' && !(data.cached || data.behind);
+  watchRead('board',feed);
+  const fresh = currentRead(feed);
+  boardStatus = fresh ? 'ready' : 'loading';
+  if (fresh) { online = true; boardSeen = Date.now(); }
+  // A retry can replay the last good snapshot. Never apply it over newer cards.
+  if (feed.status !== 'ready' || (!fresh && !firstBoard)) { showStatus(); return; }
+  const data = feed.result;
   const rows = rowsOf(data);
   const byR = new Map(), byL = new Map();
   for (const t of tasks.values()) { if (t.r) byR.set(t.r, t); byL.set(t.l, t); }
@@ -2025,7 +2170,9 @@ function onBoard(feed) {
     if (!t) { t = { l: row.l ? String(row.l) : id, r: id, made: true, at: 0 }; tasks.set(t.l, t); }
     if (!t.r) { t.r = id; t.made = true; t.landed = undefined; t.ck = undefined; if (isDirty(t)) scheduleSync(0); }
     const before = t.st + '|' + t.na;
-    if (inflight.has(t.l) && !fresh) continue;
+    if (!fresh && (inflight.has(t.l) || t.at)) continue;
+    if ((Number(row.at) || 0) < (confirmedAt.get(t) || 0)) continue;
+    if (fresh && Number(row.at)) confirmedAt.set(t,Number(row.at));
     rowToTask(row, t);
     if (!firstBoard && before !== t.st + '|' + t.na && (t.st === 'you' || t.st === 'done')) flashL = t.l;
   }
@@ -2038,6 +2185,8 @@ function onBoard(feed) {
   }
   if(firstBoard && outbox.some(c=>!heldComment(c))) scheduleSync(0);
   firstBoard = false;
+  for (const [l,c] of checks) if (!stillCurrent(c)) checks.delete(l);
+  observeChats();
   if (!window.__tb.marks.reconciled && feed.status === 'ready') mark('reconciled');
   persistSoon(); renderSoon(); showStatus();
 }
@@ -2055,6 +2204,8 @@ function onThread(l, feed) {
   if (feed.status !== 'ready') return;
   const t = task(l); if (!t) return;
   const rows = rowsOf(feed.result).map((r) => ({ id: String(r.id), body: String(r.body || ''), at: Number(r.at) || 0, by: r.by ? String(r.by) : '' }));
+  const reply = rows.filter(r=>r.by === t.ag && r.at >= Date.parse(t.ho)).pop();
+  if (reply) requestCheck(t,'reply:'+reply.id);
   // Identical text can be sent twice. Only the write receipt retires an outgoing comment.
   // Keep freshly accepted replies visible until the read copy includes their exact record IDs.
   for(const c of threads.get(l)||[]) if(c.lid && !rows.some(r=>r.id===c.id)) rows.push(c);
@@ -2070,20 +2221,26 @@ function startFeeds() {
   const { render: prender, useQueryFeed, useEffect, useState } = P;
   const mk = (C, props) => (P.h ? P.h(C, props) : P.html`<${C} ...${props} />`);
   const txt = (v) => ({ type: 'text', value: String(v) });
+  function useRecovery(key,feed) {
+    useEffect(()=>()=>{ readWatches.delete(key); },[key]);
+    useEffect(()=>{ watchRead(key,feed); },[key,feed.status,feed.result,feed.error?.retrying,feed.notice]);
+  }
   function Board({ f }) {
     const feed = useQueryFeed({ sql: SQL_BOARD, params: [txt(f)] });
     boardRetry = feed.retry;
-    useEffect(() => { onBoard(feed); }, [feed.status, feed.result, feed.data, feed.last]);
+    useEffect(() => { if(f===folder) onBoard(feed); }, [f,feed.status,feed.result,feed.error?.retrying,feed.notice]);
     return null;
   }
   function FindFolder() {
     const feed = useQueryFeed({ sql: SQL_FOLDER, params: [] });
-    useEffect(() => { if (feed.status === 'ready') { const row = rowsOf(feed.result)[0]; if (row && row.id && folder !== String(row.id)) { folder = String(row.id); setFolderFeed && setFolderFeed(folder); persistSoon(); } if (!row) boardStatus = 'ready'; showStatus(); } }, [feed.status, feed.result]);
+    useRecovery('folder',feed);
+    useEffect(() => { if (feed.status === 'ready') { const row = rowsOf(feed.result)[0]; if (row && row.id && folder !== String(row.id)) { folder = String(row.id); setFolderFeed && setFolderFeed(folder); persistSoon(); } if (!row && !folder && currentRead(feed)) boardStatus = 'ready'; showStatus(); } }, [feed.status, feed.result]);
     return null;
   }
   function Card({ l, r }) {
     const b = useQueryFeed({ sql: SQL_BODY, params: [txt(r)] });
     const th = useQueryFeed({ sql: SQL_THREAD, params: [txt(r)] });
+    useRecovery('body',b); useRecovery('thread',th);
     useEffect(() => { onBody(l, b); }, [b.status, b.result]);
     useEffect(() => { onThread(l, th); }, [th.status, th.result]);
     return null;
@@ -2096,7 +2253,8 @@ function startFeeds() {
   mountBoardFeed = () => { if (setFolderFeed) setFolderFeed(folder); };
   const root = $('feeds');
   prender(mk(Feeds, {}), root);
-  addEventListener('pagehide', () => prender(null, root), { once: true });
+  addEventListener('pagehide', () => { prender(null, root); readWatches.clear(); });
+  addEventListener('pageshow', e => { if (e.persisted) prender(mk(Feeds, {}), root); });
 }
 
 // ---------- status line ----------
@@ -2125,7 +2283,7 @@ function showStatus() {
   b.onclick = () => { for (const t of tasks.values()) t.err = null; if (boardRetry) boardRetry(); nudge(); showStatus(); };
   el.append(' ', b);
 }
-setInterval(showStatus, 1500);
+setInterval(()=>{ recoverReads(); showStatus(); }, 1500);
 setInterval(() => { if (sel) drawPanel(false); }, 20000);
 
 // ---------- start ----------
