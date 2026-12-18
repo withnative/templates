@@ -343,8 +343,8 @@ div.big a.ft:hover{background:var(--hover)}
 .lk .ab b{font-weight:600;font-size:12.5px}
 .lk .ab span{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm.pending .txt{opacity:.6}
-.compose{display:flex;gap:8px;padding:12px 22px 16px;align-items:flex-end;border-top:1px solid var(--line);background:var(--panel);flex:none}
-.compose textarea{flex:1;min-height:38px;max-height:140px;border:0;border-radius:12px;background:var(--hover);padding:9px 12px;outline:none;resize:none}
+.compose{display:flex;gap:8px;align-items:flex-end;margin-bottom:14px}
+.compose textarea{flex:1;min-width:0;min-height:38px;max-height:140px;border:0;border-radius:12px;background:var(--hover);padding:9px 12px;outline:none;resize:none}
 .compose .btn{height:38px}
 [data-look="playful"] .compose textarea{background:#fff;box-shadow:inset 0 0 0 2px var(--line)}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1c1a;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.28);z-index:9}
@@ -402,17 +402,17 @@ div.big a.ft:hover{background:var(--hover)}
       <button type="button" class="btn ghost" id="pChat">Open in chat</button>
     </div>
     <div class="acts" style="gap:8px;flex-wrap:wrap;margin-top:8px" id="chatTools" hidden>
-      <select class="btn ghost" id="relink" aria-label="Reconnect a chat" style="max-width:100%;min-width:0"></select>
+      <select class="btn ghost" id="relink" aria-label="Link an existing chat" style="max-width:100%;min-width:0"></select>
       <button type="button" class="btn ghost" id="checked" hidden>I checked the chat</button>
       <button type="button" class="btn ghost" id="checkStart" hidden>Check start</button>
     </div>
     <div class="sec">Thread</div>
+    <div class="compose"><textarea id="pComment" aria-label="Comment" rows="1" placeholder="Reply, or tell the agent what to change…"></textarea><button type="button" class="btn" id="pSend">Send</button></div>
     <div class="thread" id="pThread"></div>
     <div class="sec" id="pDescL">Brief</div>
     <textarea class="desc" id="pDesc" placeholder="What needs doing? Your agent reads this."></textarea>
     <p class="ro-note" id="pDescNote" hidden></p>
   </div>
-  <div class="compose"><textarea id="pComment" rows="1" placeholder="Reply, or tell the agent what to change…"></textarea><button type="button" class="btn" id="pSend">Send</button></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
 <div id="feeds"></div>
@@ -872,9 +872,13 @@ pStatus.innerHTML = COLS.map((c) => '<option value="' + c.k + '">' + c.n + '</op
 // Too narrow for sidebar, three columns and the panel together: the sidebar steps aside while a card is open.
 function fit() { const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; document.body.classList.toggle('tight', document.documentElement.clientWidth / z < 1400); }
 addEventListener('resize', fit);
+// A draft belongs to the card where it was typed, even when a different panel opens.
+const replyDrafts = new Map();
+pComment.addEventListener('input',()=>{if(sel){if(pComment.value)replyDrafts.set(sel,pComment.value);else replyDrafts.delete(sel);}});
 function openCard(l) {
   fit();
   const t = task(l); if (!t) return;
+  if(sel!==l){pComment.value=replyDrafts.get(l)||'';$('pBody').scrollTop=0;}
   sel = l; seen[l] = Date.now();
   document.body.classList.add('open'); $('panel').setAttribute('aria-hidden', 'false');
   drawPanel(true); wantCard(t); persistSoon(); renderSoon();
@@ -1022,7 +1026,7 @@ function drawPanel(full) {
   $('pChat').disabled = !chatTarget(t); $('pChat').hidden = !chatTarget(t); // shown once an agent has a chat for this card
   $('pChat').title = chatTarget(t) ? 'Open the conversation the agent had about this card' : 'Appears once an agent has worked on this card';
   const items = [...(threads.get(t.l) || [])];
-  for (const c of outbox) if (c.tl === t.l && !items.some((x) => x.lid === c.l)) items.push({ id: c.l, body: c.body, at: c.at, by: c.by || 'You', pending: true });
+  for (const c of outbox) if (c.tl === t.l && (!c.target || c.target===t.r) && !items.some((x) => x.lid === c.l)) items.push({ id: c.l, body: c.body, at: c.at, by: c.by || 'You', pending: true, held: heldComment(c) });
   items.sort((a, b2) => b2.at - a.at); // latest comment first
   const conv = items.length > 0, tr = trouble.get(t.l);
   const mk = Math.floor(Date.now() / 20000); // "3 min ago" moves on: the clock tick below redraws when this changes
@@ -1043,17 +1047,17 @@ function drawPanel(full) {
       : '<div class="empty evt working">' + markHtml('', { wait: true }) + '<span>Waiting for <b>' + esc(t.fo || 'an agent') + '</b> to pick it up</span></div>';
     pThread.innerHTML = items.length ? items.map((c) => {
       const who = c.by || 'Agent', you = /^you$/i.test(who);
-      return '<div class="cm' + (c.pending ? ' pending' : '') + '">' + markHtml(who, { you }) + '<div><div class="who">' + esc(who) + '<span class="when">' + ago(c.at) + '</span></div>' + commentHtml(c, shown, you) + '</div></div>';
+      return '<div class="cm' + (c.pending ? ' pending' : '') + '">' + markHtml(who, { you }) + '<div><div class="who">' + esc(who) + '<span class="when">' + ago(c.at) + (c.held?' · On this Mac only':c.pending?' · Saving…':'') + '</span></div>' + commentHtml(c, shown, you) + '</div></div>';
     }).join('') : t.st === 'agent' && t.ag ? '<div class="empty evt">' + markHtml(t.ag) + '<span><b>' + esc(t.ag) + '</b> picked this up' + (t.ho ? ' · ' + esc(ago(Date.parse(t.ho) || Date.now())) : '') + '. It replies here when it’s done.</span></div>'
       : '<div class="empty">' + (t.r && !threads.has(t.l) ? 'Loading the thread…' : 'No comments yet. When an agent finishes, it replies here with what it did and a link.') + '</div>';
     if (working && items.length) pThread.insertAdjacentHTML('afterbegin', working);
     // A new message (yours or the agent's) is brought into view at the top of the thread, unless you had scrolled away from it.
     // It waits a moment first: an agent comments and then updates the card, and the card often gets shorter in between.
     if (grew && atTop) setTimeout(() => {
-      const e = pThread.firstElementChild; if (!e || !sel) return;
+      const e = pThread.querySelector('.cm') || pThread.firstElementChild; if (!e || sel !== t.l || e.getBoundingClientRect().bottom < pb.getBoundingClientRect().top) return;
       const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
       const er = e.getBoundingClientRect(), pr = pb.getBoundingClientRect();
-      const above = (er.top - pr.top) / z - 28, over = (er.bottom - pr.bottom) / z + 28;
+      const above = (pComment.parentElement.getBoundingClientRect().top - pr.top) / z - 28, over = (er.bottom - pr.bottom) / z + 28;
       const by = above < 0 ? above : over > 0 ? Math.min(over, above) : 0;
       if (by) pb.scrollTo({ top: pb.scrollTop + by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, 300);
@@ -1114,7 +1118,7 @@ function withRequest(text, stamp, key) {
     return text + "\n\n[Card request " + stamp + " " + key + "]\n" +
         "Before changing the card, read it again. Only update this assignment while tb_status is agent and tb_handoff equals " + stamp +
         ". Use if_unmodified_since from that read. If reassigned or stopped, leave the card alone. " +
-        "Only hand back after all helpers finish or you need a decision. If you cannot update Native, end your final reply with [Card ready " + stamp + "]. Never add that line to progress updates.";
+        "Only hand back after all helpers finish or you need a decision. If the card update fails, end your final reply with [Card ready " + stamp + "]. Use this only for the final result or a decision. Never add it while waiting for helpers. If Native still shows an earlier assignment, wait for it to catch up before making changes. Never overwrite a newer assignment.";
 }
 function userMessage(items) {
     let user;
@@ -1126,7 +1130,7 @@ function userMessage(items) {
 function requestIn(user) {
     return user?.text?.match(/\[Card request ([\d:T.Z-]+) ([\w:-]+)\]/)?.slice(1);
 }
-function currentReply(t, items, status, directUser) {
+function currentReply(t, items, status) {
     let reply, user, state = "";
     for (const item of items) {
         if (item.kind === "status")
@@ -1144,11 +1148,8 @@ function currentReply(t, items, status, directUser) {
     const request = requestIn(user);
     if (request && (request[0] !== t.ho || (t.turnKey && request[1] !== t.turnKey)))
         return;
-    if (!explicit && (!user || (!request && user.id !== directUser) || t.pl || (t.op && !t.pk)))
-        return;
-    if (!explicit && /\[Card ready /.test(reply.text))
-        return;
-    const text = explicit ? reply.text.trimEnd().slice(0, -marker.length).trim() : reply.text;
+    if (!explicit) return;
+    const text = reply.text.trimEnd().slice(0, -marker.length).trim();
     return { ...reply, text: text || "Ready for review." };
 }
 function deliveryLabel(d) {
@@ -1164,31 +1165,6 @@ function rankedChats(rows, title) {
     const match = (s) => !!title && (s.title || "").toLowerCase().includes(title.toLowerCase());
     return rows.sort((a, b) => Number(match(b)) - Number(match(a)) || b.lastActivity.localeCompare(a.lastActivity)).slice(0, 50);
 }
-/** After reopening, require a newer user message following the reply to this
- * exact assignment. A running indicator by itself can be the old turn. */
-function newDirectTurn(t, items) {
-    if (!t.ho || t.st !== "you" || (t.op && !t.pk))
-        return false;
-    let matched = false, reply = false, direct = false;
-    for (const it of items) {
-        if (it.kind !== "message")
-            continue;
-        if (it.role === "user") {
-            const tag = requestIn(it);
-            if (!tag && reply) {
-                direct = true;
-                continue;
-            }
-            direct = false;
-            matched = tag?.[0] === t.ho && (!t.turnKey || t.turnKey === tag?.[1]);
-            reply = false;
-        }
-        else if (matched && it.role === "assistant" && it.text?.trim())
-            reply = true;
-    }
-    return direct;
-}
-
 const sessionKey=tg=>tg.hostId+'/'+tg.sessionId;
 const activeRequests = new Set(), checkingStarts = new Set();
 function valid(t,d) {
@@ -1203,11 +1179,12 @@ function activity(t) {
   if (valid(t,d)) return deliveryLabel(d.state==='sending' && !activeRequests.has(d.key) ? {...d,state:'unknown'} : d);
   const target = chatTarget(t);
   if (target?.kind !== 'session') return '';
-  const sm = sessionOf(target.target.sessionId);
-  if (t.st==='you' && WORKING.test(sm?.status || '')) return 'Chat still running';
+  const sm = (sessionsReady() && sessions.state().sessions || []).find(x=>x.id===target.target.sessionId && x.hostId===target.target.hostId);
+  if (t.st==='you' && WORKING.test(sm?.status || '')) return 'Chat active';
   if (t.st!=='agent' || trouble.has(t.l)) return '';
-  if (!sessionsReady() || !sm) return 'Reconnecting to chat…';
-  return sm.status==='idle' ? 'Chat idle · awaiting hand-back' : '';
+  if (!sessionsReady()) return 'Connecting to Desktop…';
+  if (!sm) return 'Chat unavailable. Open in chat to retry.';
+  return sm.status==='idle' ? 'Chat paused. Open the chat to check progress.' : '';
 }
 function busyDelivery(t) {
   if (!valid(t,t.delivery) || t.delivery.state==='failed') return false;
@@ -1225,7 +1202,7 @@ function settle(t,d,state,s) {
     scheduleSync(0);
   } else if(state==='failed') {
     if (d.launch) { delete t.delivery; toast('Couldn’t start the chat. The card is unchanged.'); }
-    else { d.state='failed'; toast('Not sent. Retry or reconnect the chat.'); }
+    else { d.state='failed'; toast('Not sent. Your chat is still linked.'); }
   } else {
     d.state='unknown'; toast(deliveryLabel(d));
   }
@@ -1270,7 +1247,7 @@ function tellSession(t,said,pick) {
   dispatch(t,d,ticket);
 }
 function chatRows(t) {
-  if(!sessionsReady()) return [];
+  if(t.ch || t.delivery || !sessionsReady()) return [];
   const used=new Set(live().filter(x=>x!==t).map(x=>chatTarget(x)).filter(c=>c?.kind==='session').map(c=>sessionKey(c.target)));
   return rankedChats((sessions.state().sessions || []).filter(s=>!used.has(s.hostId+'/'+s.id)),t.t);
 }
@@ -1281,23 +1258,25 @@ function drawChatTools(t) {
   $('checked').hidden=!uncertain;
   $('checkStart').hidden=!uncertain || !d.launch || !d.receipt;
   selChat.disabled=busy || !copyRead; selChat.hidden=!rows.length;
-  if(document.activeElement===selChat) return;
-  const options='<option value="">Reconnect a chat…</option>'+rows.map(s=>'<option value="'+esc(s.hostId+'/'+s.id)+'">'+esc((s.title||s.provider||'Chat').slice(0,70)+' · '+(s.lastActivity||'').slice(0,16).replace('T',' ')+' · '+s.id.slice(0,6))+'</option>').join('');
+  if(!rows.length){selChat.replaceChildren();selChat._items='';return;}
+  if(document.activeElement===selChat && selChat.dataset.card===t.l) return;
+  selChat.dataset.card=t.l;
+  const options='<option value="">Link an existing chat…</option>'+rows.map(s=>'<option value="'+esc(s.hostId+'/'+s.id)+'">'+esc((s.title||s.provider||'Chat').slice(0,70)+' · '+(s.lastActivity||'').slice(0,16).replace('T',' ')+' · '+s.id.slice(0,6))+'</option>').join('');
   if(selChat._items!==options){selChat._items=options;selChat.innerHTML=options;}
 }
 $('checked').onclick=()=>{const t=task(sel);if(t?.delivery&&!activeRequests.has(t.delivery.key)){delete t.delivery;deliveryChanged(t);toast('Cleared the warning. Nothing sent.');}};
 $('checkStart').onclick=()=>{const t=task(sel);if(t)checkStart(t,true);};
 $('relink').onchange=e=>{
   const t=task(sel), v=e.target.value; e.target.value='';
-  if(!v || !t || t.x || !copyRead || activeRequests.has(t.delivery?.key))return;
+  if(!v || !t || t.x || !copyRead || t.ch || t.delivery || e.target.dataset.card!==t.l)return;
   const s=chatRows(t).find(s=>s.hostId+'/'+s.id===v);
   if(!s) return;
   const ch=sessionCh({hostId:s.hostId,hostEpoch:s.hostEpoch,sessionId:s.id});
   const name=choices().find(c=>c.h.hostId===s.hostId && c.p.id===s.provider)?.p.label || s.provider || 'Agent';
-  const same=chatTarget(t)?.target?.sessionId===s.id && chatTarget(t)?.target?.hostId===s.hostId;
-  delete t.delivery;
-  setFields(t,{ch,ag:name,fo:name,...(same?{}:{ho:''})});
-  deliveryChanged(t);toast('Chat linked. Nothing sent.');
+  setFields(t,{ch,ag:name,fo:name,ho:''});
+  deliveryChanged(t);
+  toast('Chat linked. Opening it now.');
+  void openInChat(t);
 };
 // The agent whose Desktop chat this card has, by name: the card's own, else the chat's agent as Desktop names it
 // (Stop clears the name but keeps the chat). '' when the card has no Desktop chat.
@@ -1316,7 +1295,7 @@ function pick(t, b) {
   if (busyDelivery(t)) return;
   const letter=b.dataset.k || '', body=pickText(t,letter,b.dataset.txt,b.dataset.pick);
   if(!(valid(t,t.delivery) && t.delivery.state==='failed' && t.delivery.pick===letter))
-    outbox.push({ l:newId(), tl:t.l, body, at:Date.now(), key:newKey() });
+    queueComment(t,{ l:newId(), tl:t.l, body, at:Date.now(), key:newKey() });
   if(chatTarget(t)?.kind==='session') tellSession(t,body,letter);
   else if(!sessionsReady() || !startAgent(t,t.ag||t.fo||'',body,letter)) toast('Saved your choice on the card. No agent started.');
   if (sel === t.l) drawPanel(false);
@@ -1363,9 +1342,9 @@ function archive(l) {
 }
 function sendComment() {
   const t = task(sel); const body = pComment.value.trim();
-  if (!t || !body) return;
-  outbox.push({ l: newId(), tl: t.l, body, at: Date.now(), key: newKey() });
-  pComment.value = ''; drawPanel(false); persistSoon(0); scheduleSync(0);
+  if (!t || !body || busyDelivery(t)) return;
+  queueComment(t,{ l: newId(), tl: t.l, body, at: Date.now(), key: newKey() });
+  replyDrafts.delete(t.l); pComment.value = ''; drawPanel(false); persistSoon(0); scheduleSync(0);
   // A card with an agent working on it: the comment also goes to that agent's chat, so it hears it now rather than
   // only if it happens to re-read the card. Runs inside the click (Desktop sends only from a person's gesture).
   // Any other card: the comment hands it to an agent again, straight away. The agent that had it carries on in its own
@@ -1582,14 +1561,8 @@ function readTimeline(f) {
   if (!tr && sm && sm.attentionRequest && sm.attentionRequest.kind === 'blocked') tr = { kind: 'blocked', text: String(sm.attentionRequest.message || 'It’s waiting for you.').slice(0, 160) };
   if (!tr && sm && /error|fail|crash/i.test(sm.status || '')) tr = { kind: 'error', text: 'Its session reports: ' + sm.status };
   if (sm?.pendingPermission) tr={kind:'blocked',text:'Waiting for permission in chat.'};
-  if (t.st==='you' && !t.delivery) {
-    if (newDirectTurn(t,f.items.values()) && WORKING.test(sm?.status || '') && !sm?.pendingPermission && sm?.attentionRequest?.kind!=='blocked') {
-      setFields(t,{st:'agent',ho:nextStamp(t),rk:rankFor('agent'),pl:'',sn:'',op:'',pk:''});
-      t.directUser=user.id;t.acceptedStamp=t.ho;persistSoon(0);renderSoon();
-    }
-    return;
-  }
-  if (user && !req && t.directUser==='pending' && WORKING.test(sm?.status || '')) {t.directUser=user.id; persistSoon();}
+  // A chat can resume because a helper finished. Only a confirmed board action assigns work.
+  if (t.st==='you' && !t.delivery) return;
   setTrouble(f.l,tr);
   const m=replyFor(f);
   if (!m || f.scheduled!==m.id) { clearTimeout(f.timer); f.timer=0; f.scheduled=''; }
@@ -1602,7 +1575,7 @@ function replyFor(f) {
   if(!t || t.x || t.st!=='agent' || !t.ag || assignment(t)!==f.binding || follows.get(f.key)!==f || trouble.has(t.l) || valid(t,t.delivery) || !sessionsReady()) return;
   const sm=sessionOf(f.id);
   if(!sm || sm.hostId!==f.host || sm.hostEpoch!==f.epoch) return;
-  return currentReply(t,f.items.values(),sm.status,t.directUser);
+  return currentReply(t,f.items.values(),sm.status);
 }
 const SQL_STATUS="SELECT f.value, r.updated_at AS modified, h.value AS handoff, c.value AS chat FROM facet_values f JOIN records r ON r.id=f.record_id LEFT JOIN facet_values h ON f.record_id=h.record_id AND h.key='tb_handoff' LEFT JOIN facet_values c ON f.record_id=c.record_id AND c.key='tb_chat' WHERE f.record_id=?1 AND f.key = 'tb_status'";
 async function relay(f) {
@@ -1643,7 +1616,7 @@ async function relay(f) {
     await call('update_record',args);
     f.relayed=m.id;
     if(task(t.l)!==t || t.x || t.ho!==JSON.parse(f.binding)[2] || (t.st!=='you' && assignment(t)!==f.binding))return;
-    if(comment && !outbox.some(c=>c.key===comment.key))outbox.push(comment);
+    if(comment && !outbox.some(c=>c.key===comment.key))queueComment(t,comment);
     if(t.st==='agent')Object.assign(t,back);
     persistSoon(0);renderSoon();scheduleSync(0);
     toast(name+' left a reply on “'+(t.t||'Untitled')+'”.');
@@ -1666,22 +1639,10 @@ function watchAgents() {
     if(t.delivery && !valid(t,t.delivery)) delete t.delivery;
     if (t.delivery?.launch) { checkStart(t); continue; }
     const c=chatTarget(t); if(c?.kind!=='session')continue;
-    const tg=c.target, sm=sessionOf(tg.sessionId);
-    if(t.st==='you' && t.ag && !t.delivery && sm && sm.hostId===tg.hostId){
-      if(sm.status==='idle' && t.restedAt!==(t.na||-1)){t.restedAt=t.na||-1;persistSoon();}
-      if(WORKING.test(sm.status) && !sm.pendingPermission && sm.attentionRequest?.kind!=='blocked' && t.restedAt===(t.na||-1)){
-        setFields(t,{st:'agent',ho:nextStamp(t),rk:rankFor('agent'),pl:'',sn:'',op:'',pk:''});t.directUser='pending';t.acceptedStamp=t.ho;
-      }
-    }
+    const tg=c.target;
     if((t.st==='agent' && t.ag) || (t.delivery && t.delivery.state!=='failed'))list.push({t,tg});
   }
   const limit=4;
-  for(const t of live()){
-    if(list.length>=limit)break;
-    if(t.st!=='you'||!t.ho||t.delivery||!t.ag)continue;
-    const c=chatTarget(t);
-    if(c?.kind==='session' && WORKING.test(sessionOf(c.target.sessionId)?.status||''))list.push({t,tg:c.target});
-  }
   list.sort((a,b)=>(Date.parse(b.t.ho)||0)-(Date.parse(a.t.ho)||0));
   if(list.length>limit && Date.now()-rotatedAt>=32000){if(rotatedAt)rotation=(rotation+1)%list.length;rotatedAt=Date.now();}
   if(list.length>limit)list.push(...list.splice(0,rotation));
@@ -1980,9 +1941,19 @@ async function sendTask(t) {
     return false;
   } finally { inflight.delete(t.l); persistSoon(0); }
 }
+// Keep old, unverified replies on the device. A new comment must stay on the
+// exact card where it was written, even if the local board key gets reused.
+function queueComment(t,c) {
+  outbox.push({...c, deliveryVersion:1, target:t.r||null});
+}
+function heldComment(c) {
+  const t=task(c.tl);
+  return c.deliveryVersion!==1 || !t || !!t.x || !!(c.target && t.r && c.target!==t.r);
+}
 async function sendComment1(c) {
   const t = task(c.tl); if (!t || !t.r) return false;
-  if (sendingC.has(c.l)) return true; // already on its way (two syncs can overlap); the same key never makes two comments
+  if (heldComment(c) || sendingC.has(c.l)) return false;
+  c.target=t.r;
   sendingC.add(c.l);
   try {
     const res = await call('create_record', { type: 'Annotation', kind: 'comment', body: c.body, links: [{ target_id: t.r, relationship: 'part_of' }], facets: { tb_by: c.by || 'You' }, reason: c.by ? 'The agent’s reply, copied from its chat to the task board' : 'Comment on the task board', idempotency_key: c.key });
@@ -2003,7 +1974,12 @@ async function pump() {
   if (!failed) {
     const res = await Promise.all(due.map(sendTask));
     failed = res.includes(false);
-    for (const c of [...outbox]) if (!(await sendComment1(c))) { failed = true; break; }
+    // Preserve order within each card. A failure on one card never blocks another.
+    const blocked = new Set();
+    for (const c of [...outbox]) {
+      if (heldComment(c) || blocked.has(c.tl)) continue;
+      if (!(await sendComment1(c))) { blocked.add(c.tl); failed = true; }
+    }
   }
   if (failed || readOnly) { const ms = readOnly ? 15000 : RETRY[Math.min(attempt, RETRY.length - 1)]; attempt += 1; scheduleSync(ms); }
   persistSoon(0); showStatus(); renderSoon();
@@ -2060,6 +2036,7 @@ function onBoard(feed) {
     const lids = new Set(rows.map((r) => String(r.l || '')));
     for (const t of tasks.values()) if (t.x && !t.r && t.ck && !t.p && !inflight.has(t.l) && !lids.has(t.l)) t.ck = undefined;
   }
+  if(firstBoard && outbox.some(c=>!heldComment(c))) scheduleSync(0);
   firstBoard = false;
   if (!window.__tb.marks.reconciled && feed.status === 'ready') mark('reconciled');
   persistSoon(); renderSoon(); showStatus();
@@ -2078,7 +2055,9 @@ function onThread(l, feed) {
   if (feed.status !== 'ready') return;
   const t = task(l); if (!t) return;
   const rows = rowsOf(feed.result).map((r) => ({ id: String(r.id), body: String(r.body || ''), at: Number(r.at) || 0, by: r.by ? String(r.by) : '' }));
-  for (const r of rows) { const o = outbox.find((c) => c.tl === l && c.body === r.body); if (o && /^you$/i.test(r.by)) outbox.splice(outbox.indexOf(o), 1); }
+  // Identical text can be sent twice. Only the write receipt retires an outgoing comment.
+  // Keep freshly accepted replies visible until the read copy includes their exact record IDs.
+  for(const c of threads.get(l)||[]) if(c.lid && !rows.some(r=>r.id===c.id)) rows.push(c);
   remember(threads, l, rows);
   if (sel === l) drawPanel(false);
   persistSoon();
@@ -2126,13 +2105,14 @@ function startFeeds() {
 // The header speaks only when Native refused a change outright, which is the one thing the person can act on.
 function showStatus() {
   const el = $('status'), foot = $('sfoot');
-  const waiting = [...tasks.values()].some((t) => !unborn(t) && (t.p || isDirty(t) || t.landed || (!t.r && !t.made && !t.x))) || outbox.length > 0;
+  const held = outbox.filter(heldComment).length;
+  const waiting = [...tasks.values()].some((t) => !unborn(t) && (t.p || isDirty(t) || t.landed || (!t.r && !t.made && !t.x))) || outbox.length > held;
   const refused = [...tasks.values()].find((t) => t.err);
   const synced = copyRead && !waiting && !refused && canCall() && (boardStatus === 'ready' || boardStatus === 'none');
-  const fk = synced ? 'ok' : waiting || !copyRead ? 'saving' : 'wait';
+  const fk = synced ? 'ok'+held : waiting || !copyRead ? 'saving' : 'wait';
   if (foot && foot.dataset.k !== fk) {
-    foot.dataset.k = fk; foot.classList.toggle('busy', !synced);
-    foot.textContent = synced ? 'Synced with Native' : waiting || !copyRead ? 'Saving…' : 'Connecting to Native…';
+    foot.dataset.k = fk; foot.classList.toggle('busy', !synced || !!held);
+    foot.textContent = synced ? (held ? held+' '+(held===1?'comment':'comments')+' on this Mac only' : 'Synced with Native') : waiting || !copyRead ? 'Saving…' : 'Connecting to Native…';
   }
   let msg = '', tip = '';
   if (refused) { msg = 'Couldn’t save “' + (refused.t || 'Untitled') + '”'; tip = refused.err; }
@@ -2181,4 +2161,3 @@ async function start() {
 window.__tb.api = { handOff, pick, openPicker, closePicker, promptFor, stopAgent, updateOf, commentHtml, get trouble() { return trouble; }, openCard, closeCard, newTask, tasks, render, pack, flush: () => persist(), get folder() { return folder; }, get sel() { return sel; } };
 start();
 </script></body></html>
-

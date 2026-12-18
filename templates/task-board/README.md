@@ -17,5 +17,5 @@ Ask your agent: "Add the Task board app from this repo to my Native workspace." 
 |---|---|
 | App source | [`app.html`](app.html), one self-contained HTML file |
 | Package | `ai.withnative.templates.taskboard` |
-| Version | `1.0.0` |
+| Version | `1.0.1` |
 | Install declaration | `{"contract":"native.app.v2","needs":[],"effects":[]}` |
