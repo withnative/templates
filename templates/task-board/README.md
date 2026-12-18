@@ -11,7 +11,7 @@ A kanban board for your tasks, inside Native. It has four columns: **To do**, **
 
 ## Install it
 
-Ask your agent: "Add the Task board app from this repo to my Native workspace." The steps it follows are in [the main README](../../README.md#for-agents-install-a-template).
+Ask your agent: "Add the Task board app from this repo to my Native workspace." The steps it follows are in [the main README](../../README.md#for-agents-install-a-template). Once added, open **Home** in Native and click **Task board**.
 
 | | |
 |---|---|

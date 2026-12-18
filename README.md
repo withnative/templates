@@ -10,7 +10,7 @@ Ready-made apps you can add to your [Native](https://app.withnative.ai/) workspa
 
 1. Make sure your agent (Claude, Codex or another) is connected to Native.
 2. Send it this link and say, for example: "Add the Task board from this repo to my Native workspace."
-3. When it's done, open **Apps** in Native, choose the new app, click **Preview**, then **Adopt**. Native asks you to approve the app's access; nothing runs until you do.
+3. Once the agent adds Task board, go to **Home** in Native and click **Task board**. If Native asks for access, review the request before you approve it.
 
 ## For agents: install a template
 
@@ -24,11 +24,11 @@ Each template folder holds:
 Steps:
 
 1. **Check it isn't installed already.** `call_executor` with executor `artifacts_read`, operation `manage_alpha_tabs.list`, `view: "summary"`. If the person already has this app, ask before adding a second copy.
-2. **Save the source.** `records_write.create_record` with `type: "Document"`, `kind: "artifact"`, `name: "<Template name> (app source)"`, `body` = the full contents of `app.html`, `facets: { "runtime": "native.html.v1", "app_package": "true" }`, a sensible `home_id`, and a `reason`. The whole file goes in this one call, however large. Don't use `external_import.attach_from_url`: it saves the file as an attachment, and Native can't install an attachment.
+2. **Save the source.** `records_write.create_record` with `type: "Document"`, `kind: "artifact"`, `name` exactly as written in `template.json` (for example, `Task board`), `body` = the full contents of `app.html`, `facets: { "runtime": "native.html.v1", "app_package": "true" }`, the top-level **Apps** folder’s record ID as `home_id` unless the person chose another location (reuse the folder or create it if missing), and a `reason`. The whole file goes in this one call, however large. Don't use `external_import.attach_from_url`: it saves the file as an attachment, and Native can't install an attachment.
 3. **Publish it.** Read the record back with `records_read.get_record` for its `body_digest`, then `records_write.update_record` with `body_set` = the same HTML and `if_body_digest` = that digest. Read it again for the new digest.
 4. **Prepare the install.** `call_executor` with executor `artifacts_read`, operation `manage_alpha_tabs.prepare_install`, and `artifact_id`, `package` and `version` from `template.json`, `declaration` from `template.json`, `expected_body_digest`, and a `reason`. If it returns `ready: false`, fix what `findings` names.
 5. **Install.** Follow the returned `next_call` exactly as given.
-6. **Hand over.** Tell the person the app's name and ask them to open it in **Apps**, then **Preview**, then **Adopt**. You can't do this step for them.
+6. **Hand over.** Verify the install with `artifacts_read.manage_alpha_tabs.inspect`. Once confirmed, point to the app on **Home** by its display name. For example, “Go to Home in Native and click Task board.” Apps is a storage folder. Home is where people open the app. Only mention a pending approval if the current state requires it. Leave any approval to the person. If the install failed or is unconfirmed, explain that instead.
 
 ## Add a template
 
