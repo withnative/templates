@@ -4,6 +4,7 @@ Ready-made apps you can add to your [Native](https://app.withnative.ai/) workspa
 
 | Template | What it is |
 |---|---|
+| [LaTeX-Copilot](templates/latex-copilot/) | Edit text on the page, preview charts and ask an agent to make a PDF. |
 | [Task board](templates/task-board/) | A kanban board where you can hand cards to an AI agent and watch its progress. |
 
 ## For people
